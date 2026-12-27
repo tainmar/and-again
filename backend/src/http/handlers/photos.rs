@@ -211,7 +211,7 @@ pub async fn update(
     Ok(Json(resource(photo).await?))
 }
 
-/// A soft delete either way. On Everyday Cloud tracks the image waits 7 days in Recently Deleted;
+/// A soft delete either way. On and-again Cloud tracks the image waits 7 days in Recently Deleted;
 /// elsewhere the app also deletes the original from Photos/iCloud/Drive, so it can't come back.
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,

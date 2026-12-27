@@ -18,12 +18,12 @@ pub enum Subject {
     Other,
 }
 
-/// Where the image bytes live. Only `everyday_cloud` keeps them on this server; the others keep
+/// Where the image bytes live. Only `and_again_cloud` keeps them on this server; the others keep
 /// metadata here and the pixels in the user's own storage...
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Storage {
-    EverydayCloud,
+    AndAgainCloud,
     Photos,
     Icloud,
     GoogleDrive,
@@ -31,7 +31,7 @@ pub enum Storage {
 
 impl Storage {
     pub fn is_on_server(self) -> bool {
-        self == Storage::EverydayCloud
+        self == Storage::AndAgainCloud
     }
 }
 
@@ -183,6 +183,6 @@ impl TrackFactory {
     }
 
     pub fn on_server(self) -> Self {
-        self.state(|track, _| track.storage(Storage::EverydayCloud))
+        self.state(|track, _| track.storage(Storage::AndAgainCloud))
     }
 }

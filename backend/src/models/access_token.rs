@@ -18,8 +18,8 @@ pub enum TokenKind {
 impl TokenKind {
     fn prefix(self) -> &'static str {
         match self {
-            TokenKind::Device => "evd_",
-            TokenKind::ApiKey => "evk_",
+            TokenKind::Device => "aad_",
+            TokenKind::ApiKey => "aak_",
         }
     }
 }

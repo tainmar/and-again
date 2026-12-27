@@ -4,20 +4,20 @@ fn healthy(audiences: &[String]) -> ProductionConfig<'_> {
     ProductionConfig {
         disk_is_local: false,
         app_key: Some("base64:key"),
-        app_url: "https://everyday.procrastination.land",
+        app_url: "https://and-again.procrastination.land",
         apple_audiences: audiences,
     }
 }
 
 #[test]
 fn a_correctly_configured_production_server_starts() {
-    let audiences = vec!["land.procrastination.everyday".to_owned()];
+    let audiences = vec!["land.procrastination.and-again".to_owned()];
     assert!(production_problems(&healthy(&audiences)).is_empty());
 }
 
 #[test]
 fn settings_that_would_lose_photos_or_block_sign_in_stop_the_server() {
-    let audiences = vec!["land.procrastination.everyday".to_owned()];
+    let audiences = vec!["land.procrastination.and-again".to_owned()];
     let no_audiences: Vec<String> = vec![];
     let cases = [
         (

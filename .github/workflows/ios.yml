@@ -21,7 +21,7 @@ jobs:
         container: swift:6.4
         defaults:
             run:
-                working-directory: ios/EverydayKit
+                working-directory: ios/AndAgainKit
         steps:
             - uses: actions/checkout@v7
             - run: swift test
@@ -49,8 +49,8 @@ jobs:
             - name: Build
               run: |
                   xcodebuild build \
-                      -project Everyday.xcodeproj \
-                      -scheme Everyday \
+                      -project AndAgain.xcodeproj \
+                      -scheme AndAgain \
                       -configuration ${{ matrix.configuration }} \
                       -destination 'generic/platform=iOS Simulator' \
                       -skipPackagePluginValidation \

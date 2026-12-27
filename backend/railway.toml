@@ -4,7 +4,7 @@ builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
-preDeployCommand = ["/app/everyday migrate --force"]
+preDeployCommand = ["/app/and-again migrate --force"]
 healthcheckPath = "/up"
 healthcheckTimeout = 60
 restartPolicyType = "ON_FAILURE"

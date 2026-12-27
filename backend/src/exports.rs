@@ -1,6 +1,6 @@
 //! Exports: how an agent gets pictures out, usually to make a video.
 //!
-//! Everyday Cloud tracks are ready at once. For Photos, iCloud and Drive tracks the server has no
+//! and-again Cloud tracks are ready at once. For Photos, iCloud and Drive tracks the server has no
 //! pictures: the phone asks its owner, then sends playback-size copies that are erased 24 hours
 //! later. Nothing leaves the phone without that approval.
 

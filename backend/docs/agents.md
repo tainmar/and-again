@@ -1,7 +1,7 @@
-# Everyday API — guide for agents
+# and-again API — guide for agents
 
-Everyday keeps one or more daily photos per track (a person, a child, a pet) and plays them back as
-a timelapse. A person gave you an API key that starts with `evk_`. Treat it as a secret, and their
+and-again keeps one or more daily photos per track (a person, a child, a pet) and plays them back as
+a timelapse. A person gave you an API key that starts with `aak_`. Treat it as a secret, and their
 pictures as private: never publish them or send them to another service unless they ask.
 
 - **To look at photos or make a video**, connect to the MCP server (next section).
@@ -9,11 +9,11 @@ pictures as private: never publish them or send them to another service unless t
 
 ## Look at photos and make videos: MCP
 
-Streamable HTTP server at `https://<host>/api/mcp`, with the header `Authorization: Bearer evk_...`.
+Streamable HTTP server at `https://<host>/api/mcp`, with the header `Authorization: Bearer aak_...`.
 In Claude Code:
 
 ```bash
-claude mcp add --transport http everyday https://<host>/api/mcp --header "Authorization: Bearer evk_..."
+claude mcp add --transport http and-again https://<host>/api/mcp --header "Authorization: Bearer aak_..."
 ```
 
 | Tool | What it does |
@@ -24,7 +24,7 @@ claude mcp add --transport http everyday https://<host>/api/mcp --header "Author
 | `export_photos` | Prepares a period for download: one picture per day (default) or all of them |
 | `get_export` | Progress, then links to the zip files |
 
-Unless a track is on Everyday Cloud, its pictures are on the person's phone. `export_photos` then
+Unless a track is on and-again Cloud, its pictures are on the person's phone. `export_photos` then
 sends them a request, and nothing is available until they approve it in the app. Ask them to do so
 instead of polling. An export is erased after 24 hours, or as soon as the person stops it.
 
@@ -32,18 +32,18 @@ A finished export is one or more zips of up to about 500 MB, downloadable withou
 links with nobody but the person. Unpack them all into one folder:
 
 ```bash
-curl -fsSo part.zip "$ZIP_URL" && python3 -m zipfile -e part.zip everyday    # once per zip
+curl -fsSo part.zip "$ZIP_URL" && python3 -m zipfile -e part.zip and-again    # once per zip
 ```
 
 - `photos/` holds the pictures, numbered in playback order: `00001_2025-03-14.jpg`. A missing number is a
-  picture that was deleted, or that the phone could not find. A track on Everyday Cloud gives the
+  picture that was deleted, or that the phone could not find. A track on and-again Cloud gives the
   originals, any other track 1440-pixel copies.
 - `photos.json` lists them in the same order: `frames`, each with `file`, `taken_on`, `captured_at`, `note`
   and `alignment` (eye positions as fractions of the upright picture), plus the track's `guides`.
 - `make-video.py` makes an MP4 with the face held in place, as in the app. It needs ffmpeg and Pillow:
 
 ```bash
-python3 everyday/make-video.py -o timelapse.mp4 --fps 12 --dates --music song.mp3
+python3 and-again/make-video.py -o timelapse.mp4 --fps 12 --dates --music song.mp3
 ```
 
 A download that stops halfway fails instead of leaving a zip that looks complete: start that zip again.
@@ -51,7 +51,7 @@ A download that stops halfway fails instead of leaving a zip that looks complete
 ## Importing photos: REST
 
 Base URL: the host serving this file, e.g. `https://<host>/api/v1`.
-Every request: `Authorization: Bearer evk_...` and `Accept: application/json`.
+Every request: `Authorization: Bearer aak_...` and `Accept: application/json`.
 
 ## 1. Find (or create) the track
 
@@ -92,7 +92,7 @@ POST /api/v1/tracks/{track_id}/photos      (multipart/form-data)
 
 ```bash
 curl -X POST "$BASE/tracks/$TRACK/photos" \
-  -H "Authorization: Bearer $EVERYDAY_KEY" -H "Accept: application/json" \
+  -H "Authorization: Bearer $AND_AGAIN_KEY" -H "Accept: application/json" \
   -F photo=@IMG_2041.HEIC -F taken_on=2016-05-01 -F id=$(uuidgen)
 ```
 
@@ -115,7 +115,7 @@ Pass `cursor=<next_cursor>` for the next page.
 
 ## Where the pixels go
 
-If the track stores photos on Everyday's servers, your upload lands there. If the user chose
+If the track stores photos on and-again's servers, your upload lands there. If the user chose
 Apple Photos, iCloud or Google Drive, your upload waits in an inbox until their iPhone copies it
 into that storage and deletes the server copy. Either way, tell the user to open the app once after
 a large import.

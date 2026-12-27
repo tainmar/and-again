@@ -23,7 +23,7 @@ pub struct ImportedBlob {
 }
 
 /// Attaches pixels to a photo recorded without them: how the app moves a Photos, iCloud or Drive
-/// track to Everyday Cloud before sharing it. Re-sending replaces the stored image, so an
+/// track to and-again Cloud before sharing it. Re-sending replaces the stored image, so an
 /// interrupted move can simply run again.
 pub async fn update(
     Authenticated(user): Authenticated<User>,

@@ -23,7 +23,7 @@ async fn users_mint_an_api_key_shown_once(app: Application) -> laravel::Result<(
         .assert_json_path("kind", "api_key")
         .assert_json_missing_path("token_hash");
     let token = response.json()["token"].as_str().unwrap().to_owned();
-    assert!(token.starts_with("evk_"));
+    assert!(token.starts_with("aak_"));
 
     app.get("/api/v1/api-keys")
         .acting_as(&user)

@@ -120,7 +120,7 @@ async fn old_and_new_clients_can_connect(app: Application) -> laravel::Result<()
     response
         .assert_ok()
         .assert_json_path("result.protocolVersion", "2025-06-18")
-        .assert_json_path("result.serverInfo.name", "everyday");
+        .assert_json_path("result.serverInfo.name", "and-again");
     send(
         &app,
         &key,
@@ -164,7 +164,7 @@ async fn only_api_keys_get_in(app: Application) -> laravel::Result<()> {
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
 
     app.get("/api/mcp").token(&key).await.assert_status(405);
-    send(&app, "evk_wrong", list.clone()).await.assert_unauthorized();
+    send(&app, "aak_wrong", list.clone()).await.assert_unauthorized();
     send(&app, &phone.plaintext, list.clone()).await.assert_unauthorized();
     // A page in someone's browser must not be able to use the server...
     app.post("/api/mcp")

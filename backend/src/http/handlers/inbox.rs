@@ -13,13 +13,13 @@ pub struct Inbox {
 }
 
 /// Images that reached the server (agent imports) but belong to tracks stored on the device side.
-/// Photos with a `device_ref` are excluded: the device already has them (a move to Everyday Cloud
+/// Photos with a `device_ref` are excluded: the device already has them (a move to and-again Cloud
 /// uploads them while the track is still on the device side).
 /// The app drains this into Photos / iCloud / Drive, then deletes each server copy...
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Inbox>> {
     let track_ids: Vec<_> = user
         .tracks()
-        .filter(Track::storage.ne(Storage::EverydayCloud) & Track::deleted_at.is_null())
+        .filter(Track::storage.ne(Storage::AndAgainCloud) & Track::deleted_at.is_null())
         .get()
         .await?
         .into_iter()
