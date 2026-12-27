@@ -74,6 +74,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
 
 [[package]]
+name = "and-again"
+version = "0.1.0"
+dependencies = [
+ "async_zip",
+ "base64 0.22.1",
+ "hex",
+ "image",
+ "jsonwebtoken",
+ "laravel-rust",
+ "mimalloc",
+ "reqwest",
+ "rmcp",
+ "sentry",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "zip",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1632,30 +1656,6 @@ checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
  "parking",
  "pin-project-lite",
-]
-
-[[package]]
-name = "everyday"
-version = "0.1.0"
-dependencies = [
- "async_zip",
- "base64 0.22.1",
- "hex",
- "image",
- "jsonwebtoken",
- "laravel-rust",
- "mimalloc",
- "reqwest",
- "rmcp",
- "sentry",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "zip",
 ]
 
 [[package]]

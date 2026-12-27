@@ -261,7 +261,7 @@ async fn contributors_change_their_own_settings_but_not_the_tracks(app: Applicat
 }
 
 #[laravel::test]
-async fn shared_tracks_stay_on_everyday_cloud(app: Application) -> laravel::Result<()> {
+async fn shared_tracks_stay_on_and_again_cloud(app: Application) -> laravel::Result<()> {
     let shared = shared_track().await?;
 
     app.patch(format!("/api/v1/tracks/{}", shared.track.id))
@@ -289,7 +289,7 @@ async fn a_track_moves_to_the_cloud_once_every_photo_is_uploaded(app: Applicatio
 
     app.patch(format!("/api/v1/tracks/{}", track.id))
         .acting_as(&owner)
-        .json(json!({ "storage": "everyday_cloud" }))
+        .json(json!({ "storage": "and_again_cloud" }))
         .await
         .assert_unprocessable();
 
@@ -309,10 +309,10 @@ async fn a_track_moves_to_the_cloud_once_every_photo_is_uploaded(app: Applicatio
 
     app.patch(format!("/api/v1/tracks/{}", track.id))
         .acting_as(&owner)
-        .json(json!({ "storage": "everyday_cloud" }))
+        .json(json!({ "storage": "and_again_cloud" }))
         .await
         .assert_ok();
-    assert_eq!(Track::find_or_fail(track.id).await?.storage, Storage::EverydayCloud);
+    assert_eq!(Track::find_or_fail(track.id).await?.storage, Storage::AndAgainCloud);
 
     // And on to another storage: the app finds the photos in the inbox and saves them there...
     app.patch(format!("/api/v1/tracks/{}", track.id))

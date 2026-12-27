@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::models::{AccessToken, Photo, Track, User};
 
-/// Pictures an agent asked for, to look at or turn into a video. Everyday Cloud tracks are ready at
+/// Pictures an agent asked for, to look at or turn into a video. and-again Cloud tracks are ready at
 /// once. Otherwise the pictures are on the person's phone: they approve the request there, and the
 /// phone sends temporary copies that are erased when the export expires.
 #[model]

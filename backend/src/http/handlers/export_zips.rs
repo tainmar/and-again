@@ -77,7 +77,7 @@ pub async fn show(export: Export, Params(range): Params<Range>) -> laravel::Resu
     })?;
     pictures.retain(|picture| (range.first..=range.last).contains(&picture.position));
 
-    let name = format!("everyday-{}-{}.zip", range.first, range.last);
+    let name = format!("and-again-{}-{}.zip", range.first, range.last);
     Ok(Download::try_stream(name, zip(export, listing, pictures)))
 }
 

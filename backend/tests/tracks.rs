@@ -83,13 +83,13 @@ async fn users_update_only_the_fields_they_send(app: Application) -> laravel::Re
 
     app.patch(format!("/api/v1/tracks/{}", track.id))
         .acting_as(&user)
-        .json(json!({ "storage": "everyday_cloud" }))
+        .json(json!({ "storage": "and_again_cloud" }))
         .await
         .assert_ok()
-        .assert_json_path("storage", "everyday_cloud")
+        .assert_json_path("storage", "and_again_cloud")
         .assert_json_path("name", track.name.as_str());
 
-    assert_eq!(Track::find_or_fail(track.id).await?.storage, Storage::EverydayCloud);
+    assert_eq!(Track::find_or_fail(track.id).await?.storage, Storage::AndAgainCloud);
 
     Ok(())
 }

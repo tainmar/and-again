@@ -22,7 +22,7 @@ async fn signing_in_with_apple_creates_the_user_and_a_device_token(app: Applicat
         .assert_json_path("user.name", "Ada")
         .assert_json_missing_path("user.apple_sub");
     let token = response.json()["token"].as_str().unwrap().to_owned();
-    assert!(token.starts_with("evd_"));
+    assert!(token.starts_with("aad_"));
 
     app.get("/api/v1/me")
         .token(&token)

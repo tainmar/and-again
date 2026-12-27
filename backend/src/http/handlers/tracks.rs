@@ -248,7 +248,7 @@ pub async fn authorize_owner(user: &User, track: &Track) -> laravel::Result<()> 
 }
 
 /// The server can't reach into anyone's Photos, iCloud or Drive, so a track only moves once every
-/// photo has been uploaded. Shared tracks stay on Everyday Cloud: contributors can't reach either.
+/// photo has been uploaded. Shared tracks stay on and-again Cloud: contributors can't reach either.
 async fn ensure_storage_can_change(track: &Track, to: Storage) -> laravel::Result<()> {
     if to == track.storage {
         return Ok(());
@@ -260,7 +260,7 @@ async fn ensure_storage_can_change(track: &Track, to: Storage) -> laravel::Resul
     if !to.is_on_server() && contributors(track).await? > 0 {
         laravel::abort!(
             422,
-            "Shared tracks stay on Everyday Cloud. Remove the other members first."
+            "Shared tracks stay on and-again Cloud. Remove the other members first."
         );
     }
     Ok(())

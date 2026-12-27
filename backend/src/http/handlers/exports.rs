@@ -30,7 +30,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .filter(Export::user_id.eq(user.id) & Export::open())
         .has_where(
             Export::track,
-            Track::deleted_at.is_null() & Track::storage.ne(Storage::EverydayCloud),
+            Track::deleted_at.is_null() & Track::storage.ne(Storage::AndAgainCloud),
         )
         .oldest(Export::created_at)
         .get()
