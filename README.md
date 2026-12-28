@@ -78,8 +78,7 @@ GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no ke
 ### Deploying to Railway
 
 Live in Amsterdam since 28 December 2026: project `and-again`, with the service `api`, Postgres and the bucket
-`photos`. Still missing there: `APPLE_APP_IDS` (step 3), the push key (5), backups (7), the bucket rule (8) and
-error reports (9).
+`photos`. Still missing there: the push key (5), backups (7), the bucket rule (8) and error reports (9).
 
 1. New service from this repo, **root directory `/backend`** and the settings in `railway.toml`,
    which are set on the service itself: the `Dockerfile`, `migrate --force` before each deploy, a health check on `/up`.
@@ -124,8 +123,8 @@ To run it on your own iPhone from Xcode, set your team (`DEVELOPMENT_TEAM` in `p
 
 ### TestFlight
 
-`.github/workflows/testflight.yml` builds, signs and uploads the app: GitHub → Actions → TestFlight → Run
-workflow. No Mac, certificate or provisioning profile to manage: Apple keeps the certificate (cloud signing).
+`.github/workflows/testflight.yml` builds, signs and uploads the app on every merge to `main` that changes
+`ios/`, or by hand: GitHub → Actions → TestFlight → Run workflow. No Mac, certificate or provisioning profile to manage: Apple keeps the certificate (cloud signing).
 GitHub shows the button once the workflow is on `main`. Set up once:
 
 1. **App ID** (developer.apple.com → Identifiers): first register the iCloud container
@@ -182,8 +181,9 @@ waiting to upload".
   `initialize` handshake and the stateless 2026-07-28 requests. **Not yet tried from claude.ai**. An agent without a shell can look at pictures but can't build the video itself.
 - **AndAgainKit**: 25 tests pass on Linux (Swift 6.4).
 - **iOS app target**: run once in the simulator against a local server: new track, library import, upload,
-  playback, video, connecting an agent, and iCloud signed out (the photo waits). **Never on a real iPhone**, which
-  Sign in with Apple, the camera, saving to iCloud, Drive and push need. Expect a round of fixes there.
+  playback, video, connecting an agent, and iCloud signed out (the photo waits). On TestFlight since 28 December
+  2026, where an iPhone 17 Pro signs in and takes photos. Saving to iCloud, Drive and push aren't confirmed on a
+  real iPhone yet.
 - **Laravel Rust is a 0.x beta released Dec 1, 2026.** It's pinned to `=0.2.0` because 0.2.0 already
   broke 0.1.x APIs. Budget for upgrade churn.
 - Sharing limits: no ownership transfer (if the owner deletes their account, the shared track and everyone's photos
