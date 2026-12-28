@@ -6,8 +6,10 @@ COPY .cargo ./.cargo
 COPY src ./src
 COPY database ./database
 COPY docs ./docs
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/app/target \
+# Railway refuses a cache mount whose id doesn't start with s/<service id>. A copy deployed to another
+# service must change both; everywhere else the id is only a name.
+RUN --mount=type=cache,id=s/e206cf31-c61d-430d-a03f-c7a4e69c6b97-/usr/local/cargo/registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=s/e206cf31-c61d-430d-a03f-c7a4e69c6b97-/app/target,target=/app/target \
     cargo build --release --locked && cp target/release/and-again /usr/local/bin/and-again
 
 FROM debian:bookworm-slim

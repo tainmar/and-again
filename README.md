@@ -91,7 +91,7 @@ GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no ke
    `APNS_TOPIC=<bundle id>`. Without them everything works except pushes.
 6. For and-again Cloud tracks (and so for every shared track), add a Railway Bucket and set `FILESYSTEM_DISK=s3` plus its
    `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`,
-   `AWS_USE_PATH_STYLE_ENDPOINT=true`. **Don't run on the local disk in production**: container disks are
+   `AWS_USE_PATH_STYLE_ENDPOINT=false`. **Don't run on the local disk in production**: container disks are
    wiped on redeploy. The server refuses to boot in production without an S3 disk, `APP_KEY`, an https
    `APP_URL` and `APPLE_AUDIENCES`, and says which one is missing.
 7. **Backups**: turn on daily backups for Postgres (Railway only does it by default on Pro). **Railway Buckets
