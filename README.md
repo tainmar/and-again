@@ -171,17 +171,17 @@ waiting to upload".
 ## Status, honestly
 
 - **Backend**: 69 tests pass against Postgres, clippy clean. CI also builds the Docker image (checked: runs
-  as non-root, refuses an unsafe production config) and runs `cargo audit`. Not deployed.
+  as non-root, refuses an unsafe production config) and runs `cargo audit`. Live on Railway since 28 December
+  2026, but **no photo has been stored in its bucket yet**.
 - **APNs sending is untested against Apple**: the client (HTTP/2, ES256 provider token, dead-token cleanup)
   compiles and is faked in tests, but no real push has been sent. Expect to debug it once with a real key and device.
 - **MCP**: checked end to end on a local server with the official Python MCP client: track list, pictures,
   export, a simulated phone approving and sending copies, then a real aligned MP4. Claude Code connects to it too. The tests cover the old
-  `initialize` handshake and the stateless 2026-07-28 requests. **Not yet tried from claude.ai**, which needs
-  the server deployed. An agent without a shell can look at pictures but can't build the video itself.
-- **AndAgainKit**: 24 tests pass on Linux (Swift 6.4).
-- **iOS app target**: compiled in CI on macOS, but **never run**. It was written without Xcode or a
-  device. Camera, PhotoKit, CloudKit, Drive OAuth and push all need a real device and real credentials.
-  Expect a round of on-device fixes.
+  `initialize` handshake and the stateless 2026-07-28 requests. **Not yet tried from claude.ai**. An agent without a shell can look at pictures but can't build the video itself.
+- **AndAgainKit**: 25 tests pass on Linux (Swift 6.4).
+- **iOS app target**: run once in the simulator against a local server: new track, library import, upload,
+  playback, video, connecting an agent, and iCloud signed out (the photo waits). **Never on a real iPhone**, which
+  Sign in with Apple, the camera, saving to iCloud, Drive and push need. Expect a round of fixes there.
 - **Laravel Rust is a 0.x beta released Dec 1, 2026.** It's pinned to `=0.2.0` because 0.2.0 already
   broke 0.1.x APIs. Budget for upgrade churn.
 - Sharing limits: no ownership transfer (if the owner deletes their account, the shared track and everyone's photos
