@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -13,26 +13,44 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
     private let output = AVCapturePhotoOutput()
     private let queue = DispatchQueue(label: "land.procrastination.and-again.camera")
     private var continuation: CheckedContinuation<UIImage?, Never>?
+    @MainActor private var device: AVCaptureDevice?
+    /// The preview on screen: a new one appears after each "Retake".
+    @MainActor weak var previewLayer: AVCaptureVideoPreviewLayer?
 
     @MainActor
     func start() async {
         isAuthorized = await AVCaptureDevice.requestAccess(for: .video)
         accessDenied = !isAuthorized
         guard isAuthorized else { return }
-        queue.async { [self] in
-            configure(position: position)
-            session.startRunning()
-        }
+        useCamera(at: position)
+        queue.async { [self] in session.startRunning() }
     }
 
     func stop() {
         queue.async { [self] in session.stopRunning() }
     }
 
+    @MainActor
     func flip() {
-        let next: AVCaptureDevice.Position = position == .front ? .back : .front
-        position = next
-        queue.async { [self] in configure(position: next) }
+        position = position == .front ? .back : .front
+        useCamera(at: position)
+    }
+
+    @MainActor
+    private func useCamera(at position: AVCaptureDevice.Position) {
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) else { return }
+        self.device = device
+        queue.async { [self] in configure(device: device) }
+    }
+
+    /// Sensors aren't all mounted the same way: with the phone upright, most need a 90° turn, the front
+    /// camera of an iPhone 17 none. The preview's own angle makes the photo match the screen. Asked for
+    /// at capture time, because the answer is 0 while the preview isn't on screen yet.
+    @MainActor
+    private func uprightAngle() -> CGFloat? {
+        guard let device, let previewLayer else { return nil }
+        return AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+            .videoRotationAngleForHorizonLevelPreview
     }
 
     /// Nil when there is nothing to capture from (no permission, camera still starting, or a
@@ -42,6 +60,7 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
         guard isAuthorized, continuation == nil else { return nil }
         isCapturing = true
         defer { isCapturing = false }
+        let angle = uprightAngle()
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
             queue.async { [self] in
@@ -52,6 +71,7 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
                     DispatchQueue.main.async { self.finish(with: nil) }
                     return
                 }
+                if let angle, connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
                 let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
                 settings.photoQualityPrioritization = .quality
                 output.capturePhoto(with: settings, delegate: self)
@@ -70,16 +90,13 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
         continuation = nil
     }
 
-    private func configure(position: AVCaptureDevice.Position) {
+    private func configure(device: AVCaptureDevice) {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
 
         session.sessionPreset = .photo
         session.inputs.forEach(session.removeInput)
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
-              let input = try? AVCaptureDeviceInput(device: device),
-              session.canAddInput(input)
-        else { return }
+        guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
         session.addInput(input)
 
         if !session.outputs.contains(output), session.canAddOutput(output) {
@@ -87,24 +104,24 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
             output.maxPhotoQualityPrioritization = .quality
         }
         if let connection = output.connection(with: .video) {
-            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
             // Keep saved selfies mirrored like the preview: people recognize their mirror face. Setting
             // isVideoMirrored while automatic mirroring is on raises an exception, so turn it off first...
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = position == .front
+                connection.isVideoMirrored = device.position == .front
             }
         }
     }
 }
 
 struct CameraPreview: UIViewRepresentable {
-    let session: AVCaptureSession
+    let camera: CameraController
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
-        view.previewLayer.session = session
+        view.previewLayer.session = camera.session
         view.previewLayer.videoGravity = .resizeAspectFill
+        camera.previewLayer = view.previewLayer
         return view
     }
 
