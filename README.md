@@ -130,10 +130,15 @@ GitHub shows the button once the workflow is on `main`. Set up once:
    `iCloud.land.procrastination.and-again`, then the App ID `land.procrastination.and-again` with **iCloud**
    (CloudKit, with that container assigned), **Push Notifications**, **Sign in with Apple** and
    **Associated Domains**.
-2. **Storage in iCloud** (CloudKit Console → that container → Development → Record Types): create `DailyPhoto`
-   with `trackID` String, `day` String, `capturedAt` Date/Time and `image` Asset, then *Deploy Schema Changes*.
-   TestFlight and App Store builds only see Production, so without this every photo saved to iCloud, the
-   default storage, fails. A Debug build creates the type by itself, but the deploy is always by hand.
+2. **Storage in iCloud**: the schema is `ios/cloudkit-schema.ckdb`, and a test fails if the app saves a field it
+   doesn't declare. TestFlight and App Store builds only see Production, so a photo saved to iCloud, the default
+   storage, fails until the schema is there. To set it up or change it:
+   - Once per Mac: create a management token (CloudKit Console → your account → Tokens), then
+     `xcrun cktool save-token --type management`.
+   - From `ios/`, run `xcrun cktool validate-schema`, then `xcrun cktool import-schema`, each with
+     `--team-id <TEAMID> --container-id iCloud.land.procrastination.and-again --environment development
+     --file cloudkit-schema.ckdb`.
+   - CloudKit Console → *Deploy Schema Changes*. Apple has no command for this one, and it can't be undone.
 3. **App record** (App Store Connect → Apps → +): iOS, that bundle ID, any SKU.
 4. **Key** (App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys): role
    **Admin**, which cloud signing requires. The `.p8` can be downloaded only once.
