@@ -1,10 +1,14 @@
 name: TestFlight
 
-# Actions → TestFlight → Run workflow. The one-time setup is in the README ("TestFlight").
+# Every merge to main that changes the app uploads a build; Actions → TestFlight → Run workflow does
+# the same by hand. The one-time setup is in the README ("TestFlight").
 # A pull request that touches the build setup runs it too, up to the point where Apple's keys are
 # needed, so a broken archive shows up there and not on release day.
 on:
     workflow_dispatch:
+    push:
+        branches: [main]
+        paths: ['ios/**']
     pull_request:
         paths:
             - '.github/workflows/testflight.yml'
@@ -30,7 +34,7 @@ jobs:
         steps:
             - uses: actions/checkout@v7
             - name: Check that the secrets are set
-              if: github.event_name == 'workflow_dispatch'
+              if: github.event_name != 'pull_request'
               env:
                   APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
                   ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -76,7 +80,7 @@ jobs:
                   codesign -d --entitlements - --xml "$app" | plutil -convert xml1 -o - -
 
             - name: Sign for the App Store
-              if: github.event_name == 'workflow_dispatch'
+              if: github.event_name != 'pull_request'
               env:
                   APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
                   ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -96,7 +100,7 @@ jobs:
 
             # Each of these missing gives an app that installs fine and then fails in people's hands.
             - name: Check what was signed
-              if: github.event_name == 'workflow_dispatch'
+              if: github.event_name != 'pull_request'
               run: |
                   unzip -q build/export/*.ipa -d build/ipa
                   # One by one: --deep doesn't notice a framework that breaks its own requirement.
@@ -117,7 +121,7 @@ jobs:
                   PYTHON
 
             - name: Upload to TestFlight
-              if: github.event_name == 'workflow_dispatch'
+              if: github.event_name != 'pull_request'
               env:
                   ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
                   ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
