@@ -74,10 +74,15 @@ PUT    /api/v1/exports/{id}/photos/{photo}        app: one temporary JPEG copy, 
 GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no key: those pictures, photos.json, make-video.py
 ```
 
-### Deploying to Railway (not done yet)
+### Deploying to Railway
 
-1. New service from this repo, **root directory `/backend`** (it picks up `Dockerfile` and `railway.toml`,
-   which runs `migrate --force` before each deploy and health-checks `/up`).
+Live in Amsterdam since 28 December 2026: project `and-again`, with the service `api`, Postgres and the bucket
+`photos`. Still missing there: `APPLE_APP_IDS` (step 3), the push key (5), backups (7), the bucket rule (8) and
+error reports (9).
+
+1. New service from this repo, **root directory `/backend`** and the settings in `railway.toml`,
+   which are set on the service itself: the `Dockerfile`, `migrate --force` before each deploy, a health check on `/up`.
+   The cache names in the `Dockerfile` carry the service's ID; Railway refuses to build if they don't match.
 2. Add a Postgres database and set `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
 3. Set `APP_KEY` (`cargo run -- key:generate --show`), `APP_URL=https://and-again.procrastination.land`,
    `APPLE_AUDIENCES=<your bundle id>`, `APPLE_APP_IDS=<TEAMID>.<bundle id>`, `CACHE_STORE=database`,
