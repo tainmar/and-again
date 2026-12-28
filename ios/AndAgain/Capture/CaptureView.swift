@@ -32,7 +32,7 @@ struct CaptureView: View {
                     .background(.black)
                     .environment(\.colorScheme, .dark)
                 } else {
-                    CameraPreview(session: camera.session)
+                    CameraPreview(camera: camera)
                     if let ghost {
                         Image(uiImage: ghost).resizable().scaledToFill().opacity(ghostOpacity)
                     }
