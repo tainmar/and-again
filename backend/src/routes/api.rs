@@ -69,7 +69,7 @@ pub fn routes(route: &mut Router) {
             .middleware(throttle_tokens)
             .scope_bindings()
             .group(|route| {
-                route.delete("/me", me::destroy).middleware(slow());
+                route.delete("/me", me::destroy);
                 route.delete("/auth/token", device_tokens::destroy);
                 route.put("/auth/token/push", push_tokens::update);
                 route.delete("/auth/token/push", push_tokens::destroy);

@@ -1,4 +1,5 @@
 mod access_token;
+mod account_erasure;
 mod export;
 mod photo;
 mod track;
@@ -7,6 +8,7 @@ mod track_member;
 mod user;
 
 pub use access_token::{AccessToken, NewToken, TokenKind};
+pub use account_erasure::AccountErasure;
 pub use export::{Export, ExportPhoto, ExportStatus};
 pub use photo::{Alignment, Photo, PhotoFactory, Point, Source};
 pub use track::{Guides, Reminder, ReminderMode, Storage, Subject, Track, TrackFactory, TrackPolicy};

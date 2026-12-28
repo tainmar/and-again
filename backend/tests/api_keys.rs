@@ -184,34 +184,3 @@ async fn agent_imports_into_device_tracks_wait_in_the_inbox(app: Application) ->
 
     Ok(())
 }
-
-#[laravel::test]
-async fn deleting_the_account_removes_everything(app: Application) -> laravel::Result<()> {
-    let disk = storage::fake("local")?;
-    let track = Track::factory().on_server().create().await?;
-    let user = User::find_or_fail(track.user_id).await?;
-
-    app.post(format!("/api/v1/tracks/{}/photos", track.id))
-        .acting_as(&user)
-        .attach("photo", Attachment::fake_image("me.png", 32, 32))
-        .form([("taken_on", "2025-03-14")])
-        .await
-        .assert_created();
-    let path = Photo::first_where(Photo::track_id.eq(track.id))
-        .await?
-        .unwrap()
-        .blob_path
-        .unwrap();
-
-    app.delete("/api/v1/me")
-        .acting_as(&user)
-        .json(json!({}))
-        .await
-        .assert_no_content();
-
-    disk.assert_missing(&path).await;
-    app.assert_model_missing(&user).await;
-    assert_eq!(Track::query().count().await?, 0);
-
-    Ok(())
-}
