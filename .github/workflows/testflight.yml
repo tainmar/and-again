@@ -67,6 +67,11 @@ jobs:
                   [ $status -eq 0 ] || { tail -n 200 build.log; exit $status; }
                   app=build/AndAgain.xcarchive/Products/Applications/AndAgain.app
                   ls "$app"
+                  # Frameworks first: the linker's own signature names Sentry "Sentry", the export signs it
+                  # as "io.sentry.Sentry" but keeps requiring the old name, and Apple refuses the upload.
+                  for framework in "$app"/Frameworks/*.framework; do
+                      codesign --force --sign - "$framework"
+                  done
                   codesign --force --sign - --entitlements AndAgain/AndAgain.entitlements "$app"
                   codesign -d --entitlements - --xml "$app" | plutil -convert xml1 -o - -
 
@@ -94,6 +99,10 @@ jobs:
               if: github.event_name == 'workflow_dispatch'
               run: |
                   unzip -q build/export/*.ipa -d build/ipa
+                  # One by one: --deep doesn't notice a framework that breaks its own requirement.
+                  for code in build/ipa/Payload/AndAgain.app/Frameworks/*.framework build/ipa/Payload/AndAgain.app; do
+                      codesign --verify --strict --verbose=2 "$code"
+                  done
                   codesign -d --entitlements - --xml build/ipa/Payload/AndAgain.app > build/signed.plist
                   python3 - <<'PYTHON'
                   import plistlib, sys
