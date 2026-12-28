@@ -29,7 +29,7 @@ struct TrackDetailView: View {
                     .buttonStyle(.borderedProminent)
 
                     NavigationLink { PlayerView(track: track) } label: {
-                        Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                        Label("Play", systemImage: "play.fill")
                     }
                     .buttonStyle(.bordered)
                     .disabled(photos.isEmpty)

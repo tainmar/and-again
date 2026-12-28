@@ -30,13 +30,14 @@ struct CaptureView: View {
                             .buttonStyle(.borderedProminent)
                     }
                     .background(.black)
+                    .environment(\.colorScheme, .dark)
                 } else {
                     CameraPreview(session: camera.session)
                     if let ghost {
                         Image(uiImage: ghost).resizable().scaledToFill().opacity(ghostOpacity)
                     }
                 }
-                if showGuides { GuidesOverlay(guides: track.guides) }
+                if showGuides && !camera.accessDenied { GuidesOverlay(guides: track.guides) }
             }
             .aspectRatio(3 / 4, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 16))
