@@ -82,8 +82,9 @@ GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no ke
 3. Set `APP_KEY` (`cargo run -- key:generate --show`), `APP_URL=https://and-again.procrastination.land`,
    `APPLE_AUDIENCES=<your bundle id>`, `APPLE_APP_IDS=<TEAMID>.<bundle id>`, `CACHE_STORE=database`,
    `SESSION_DRIVER=database`.
-4. **Custom domain** `and-again.procrastination.land`: add it to the Railway service and create the CNAME it
-   shows at your DNS provider. Universal Links need HTTPS on exactly that host, with no redirect on
+4. **Custom domain** `and-again.procrastination.land`: add it to the Railway service, then create the two records
+   it shows at your DNS provider: a CNAME named `and-again` and a TXT named `_railway-verify.and-again`. Without
+   the TXT, Railway answers 404. Universal Links need HTTPS on exactly that host, with no redirect on
    `/.well-known/apple-app-site-association`.
 5. **Push**: create an APNs key (Apple Developer → Keys, "Apple Push Notifications service"), then set
    `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` contents; `\n` escapes are fine) and
@@ -112,14 +113,32 @@ brew install xcodegen
 cd ios && xcodegen && open AndAgain.xcodeproj
 ```
 
-Set your team (`DEVELOPMENT_TEAM` in `project.yml`). The bundle ID is `land.procrastination.and-again`
-and the iCloud container is `iCloud.land.procrastination.and-again`; register both, then enable the
-**iCloud (CloudKit)**, **Push Notifications**, **Sign in with Apple** and **Associated Domains**
-capabilities on the App ID.
+To run it on your own iPhone from Xcode, set your team (`DEVELOPMENT_TEAM` in `project.yml`).
 
-**Before the first TestFlight build**, open the CloudKit Console and choose *Deploy Schema Changes* to
-Production. Debug builds create the record type in Development by themselves; TestFlight and App Store builds
-only see Production, so without this step every photo saved to iCloud, the default storage, fails.
+### TestFlight
+
+`.github/workflows/testflight.yml` builds, signs and uploads the app: GitHub → Actions → TestFlight → Run
+workflow. No Mac, certificate or provisioning profile to manage: Apple keeps the certificate (cloud signing).
+GitHub shows the button once the workflow is on `main`. Set up once:
+
+1. **App ID** (developer.apple.com → Identifiers): first register the iCloud container
+   `iCloud.land.procrastination.and-again`, then the App ID `land.procrastination.and-again` with **iCloud**
+   (CloudKit, with that container assigned), **Push Notifications**, **Sign in with Apple** and
+   **Associated Domains**.
+2. **Storage in iCloud** (CloudKit Console → that container → Development → Record Types): create `DailyPhoto`
+   with `trackID` String, `day` String, `capturedAt` Date/Time and `image` Asset, then *Deploy Schema Changes*.
+   TestFlight and App Store builds only see Production, so without this every photo saved to iCloud, the
+   default storage, fails. A Debug build creates the type by itself, but the deploy is always by hand.
+3. **App record** (App Store Connect → Apps → +): iOS, that bundle ID, any SKU.
+4. **Key** (App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys): role
+   **Admin**, which cloud signing requires. The `.p8` can be downloaded only once.
+5. **GitHub secrets** (Settings → Secrets and variables → Actions): `APPLE_TEAM_ID`, `ASC_ISSUER_ID`,
+   `ASC_KEY_ID`, `ASC_PRIVATE_KEY` (the whole `.p8` text), and `SENTRY_DSN` if you want crash reports.
+6. **Testers** (App Store Connect → the app → TestFlight): an internal group with automatic distribution. Up to
+   100 people from your App Store Connect team, no review by Apple. Anyone else needs an external group, whose
+   first build Apple reviews.
+
+The app talks to `https://and-again.procrastination.land` and starts with a sign-in, so deploy the server first.
 
 - **Server URL** comes from the build configuration (`ios/Config/*.xcconfig`): Debug talks to
   `http://localhost:8000`, Release to `https://and-again.procrastination.land`. A Release build refuses any
