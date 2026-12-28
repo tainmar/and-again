@@ -65,7 +65,7 @@ pub async fn join(config: Section<AppLinks>, Params(code): Params<String>) -> Ht
     ))
 }
 
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;")

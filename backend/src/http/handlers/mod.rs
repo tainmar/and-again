@@ -6,6 +6,7 @@ pub mod export_approvals;
 pub mod export_photos;
 pub mod export_zips;
 pub mod exports;
+pub mod home;
 pub mod inbox;
 pub mod invitation_acceptances;
 pub mod invitations;
