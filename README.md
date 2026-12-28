@@ -65,6 +65,7 @@ GET|POST /api/v1/tracks/{id}/invites  DELETE …/invites/{invite}   owner; {expi
 GET    /api/v1/tracks/{id}/members   DELETE …/members/{membership} owner removes / contributor leaves
 GET    /api/v1/invites/{code}                     public preview: track name, owner first name, member count
 POST   /api/v1/invites/{code}/accept              join (idempotent)
+GET    /                                          the website (backend/docs/home.html)
 GET    /.well-known/apple-app-site-association    GET /join/{code} (fallback page)
 GET    /api/agents.md                             instructions written for agents
 ANY    /api/mcp                                   MCP server (API keys only): list_tracks, list_photos, view_photos, export_photos, get_export
@@ -86,7 +87,8 @@ error reports (9).
 2. Add a Postgres database and set `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
 3. Set `APP_KEY` (`cargo run -- key:generate --show`), `APP_URL=https://and-again.procrastination.land`,
    `APPLE_AUDIENCES=<your bundle id>`, `APPLE_APP_IDS=<TEAMID>.<bundle id>`, `CACHE_STORE=database`,
-   `SESSION_DRIVER=database`.
+   `SESSION_DRIVER=database`. Once the app is on the App Store, set `APP_STORE_URL` too: the website and the invite
+   page then link to it.
 4. **Custom domain** `and-again.procrastination.land`: add it to the Railway service, then create the two records
    it shows at your DNS provider: a CNAME named `and-again` and a TXT named `_railway-verify.and-again`. Without
    the TXT, Railway answers 404. Universal Links need HTTPS on exactly that host, with no redirect on
