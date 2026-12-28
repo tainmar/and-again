@@ -5,6 +5,7 @@ use laravel::{Application, model};
 use tracing_subscriber::Layer;
 use tracing_subscriber::filter::LevelFilter;
 
+use crate::accounts;
 use crate::config::services::Apple;
 use crate::exports;
 use crate::models::User;
@@ -34,6 +35,12 @@ pub fn configure() -> ApplicationBuilder {
             ticks
                 .every(1.hours(), exports::purge_expired)
                 .name("purge-exports")
+                .immediately()
+                .jitter(5.minutes())
+                .when(|host| host.is_server());
+            ticks
+                .every(1.hours(), accounts::finish_erasures)
+                .name("erase-accounts")
                 .immediately()
                 .jitter(5.minutes())
                 .when(|host| host.is_server());
