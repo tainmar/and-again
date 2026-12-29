@@ -52,7 +52,8 @@ public struct Reminder: Codable, Equatable, Sendable {
         self.weekdays = weekdays
     }
 
-    public static let `default` = Reminder(mode: .fixed, at: "09:00")
+    /// Random, so the photos catch real days and not the same pose at the same hour. The server uses the same.
+    public static let `default` = Reminder(mode: .random, from: "09:00", until: "20:00")
 
     /// Fills in the times this mode needs, so what the pickers show is also what gets saved.
     public mutating func fillInTimes() {
@@ -60,8 +61,8 @@ public struct Reminder: Codable, Equatable, Sendable {
         case .off: break
         case .fixed: at = at ?? "09:00"
         case .random:
-            from = from ?? "09:00"
-            until = until ?? "20:00"
+            from = from ?? Self.default.from
+            until = until ?? Self.default.until
         }
     }
 }
@@ -233,6 +234,17 @@ public struct Photo: Codable, Identifiable, Equatable, Sendable {
     public var updatedAt: Date?
     /// Set while the photo is in Recently Deleted.
     public var deletedAt: Date?
+}
+
+public extension Photo {
+    /// A photo this phone just took, before the server knows about it.
+    init(id: UUID, trackId: UUID, takenOn: Day, capturedAt: Date, source: PhotoSource) {
+        self.init(
+            id: id, trackId: trackId, takenOn: takenOn, capturedAt: capturedAt, source: source,
+            uploadedBy: nil, contentType: nil, deviceRef: nil, alignment: nil, note: nil,
+            hasBlob: false, downloadUrl: nil, updatedAt: nil, deletedAt: nil
+        )
+    }
 }
 
 /// Recently Deleted: everything here is erased for good at `purgesAt`, 7 days after deletion.

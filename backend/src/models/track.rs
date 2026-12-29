@@ -87,11 +87,12 @@ pub struct Reminder {
 
 impl Default for Reminder {
     fn default() -> Self {
+        // The app's default too (`Reminder.default` in AndAgainKit)...
         Reminder {
-            mode: ReminderMode::Fixed,
-            at: Some("09:00".into()),
-            from: None,
-            until: None,
+            mode: ReminderMode::Random,
+            at: None,
+            from: Some("09:00".into()),
+            until: Some("20:00".into()),
             weekdays: Vec::new(),
         }
     }
