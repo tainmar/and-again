@@ -2,13 +2,13 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::{LimitUploads, Throttle, Timeout, ValidateSignature};
 use laravel::prelude::*;
 
-use crate::http::guards::{AnyToken, ApiKeys, DeviceTokens};
+use crate::http::guards::{Agents, DeviceTokens};
 use crate::http::handlers::{
-    api_keys, apple_sessions, device_tokens, export_approvals, export_photos, export_zips, exports, inbox,
-    invitation_acceptances, invitations, invites, mcp, me, members, photo_blobs, photo_restorations, photos,
-    push_tokens, recently_deleted, track_restorations, tracks,
+    apple_sessions, connections, device_tokens, export_approvals, export_photos, export_zips, exports, inbox,
+    invitation_acceptances, invitations, invites, mcp, me, members, oauth_clients, oauth_tokens, photo_blobs,
+    photo_imports, photo_restorations, photos, push_tokens, recently_deleted, track_restorations, tracks,
 };
-use crate::http::middleware::throttle_tokens;
+use crate::http::middleware::{invite_to_sign_in, throttle_tokens};
 
 const AGENTS_GUIDE: &str = include_str!("../../docs/agents.md");
 
@@ -26,8 +26,15 @@ pub fn routes(route: &mut Router) {
     // One endpoint for every MCP client; the protocol negotiates its own version...
     route
         .any("/mcp", mcp::store)
-        .middleware(Authenticate::via::<ApiKeys>())
+        .middleware(invite_to_sign_in)
+        .middleware(Authenticate::via::<Agents>())
         .middleware(throttle_tokens);
+    route
+        .post("/oauth/token", oauth_tokens::store)
+        .middleware(Throttle::per_minute(120).bucket("oauth-token"));
+    route
+        .post("/oauth/register", oauth_clients::store)
+        .middleware(Throttle::per_minute(30).bucket("oauth-register"));
 
     route.prefix("/v1").group(|route| {
         route
@@ -39,15 +46,26 @@ pub fn routes(route: &mut Router) {
             .get("/invites/{code}", invitations::show)
             .middleware(Throttle::per_minute(30).bucket("invites"));
 
-        // The signature is the credential, so whatever downloads the pictures never needs the API key.
+        // The signature is the credential, so whatever downloads the pictures never needs a token.
         // Up to 500 MB each, and Railway bills what the server sends...
         route
             .get("/exports/{export}/zip/{first}/{last}", export_zips::show)
             .middleware((Throttle::per_hour(60).bucket("zips"), ValidateSignature));
 
-        // Reachable with an API key: what an agent needs to import a backlog...
+        // The same for the pictures an agent sends in...
         route
-            .middleware(Authenticate::via::<AnyToken>())
+            .post("/tracks/{track}/imports/{access_token}", photo_imports::store)
+            .without_scoped_bindings()
+            .middleware((
+                Throttle::per_minute(120).bucket("imports"),
+                ValidateSignature,
+                LimitUploads::megabytes(25),
+                slow(),
+            ));
+
+        // The app...
+        route
+            .middleware(Authenticate::via::<DeviceTokens>())
             .middleware(throttle_tokens)
             .scope_bindings()
             .group(|route| {
@@ -61,14 +79,6 @@ pub fn routes(route: &mut Router) {
                     .middleware((LimitUploads::megabytes(25), slow()));
                 route.get("/tracks/{track}/photos/{photo}", photos::show);
                 route.get("/tracks/{track}/members", members::index);
-            });
-
-        // App only: anything that deletes, re-configures, or mints credentials...
-        route
-            .middleware(Authenticate::via::<DeviceTokens>())
-            .middleware(throttle_tokens)
-            .scope_bindings()
-            .group(|route| {
                 route.delete("/me", me::destroy);
                 route.delete("/auth/token", device_tokens::destroy);
                 route.put("/auth/token/push", push_tokens::update);
@@ -103,10 +113,9 @@ pub fn routes(route: &mut Router) {
                     .put("/exports/{export}/photos/{photo}", export_photos::update)
                     .without_scoped_bindings()
                     .middleware((LimitUploads::megabytes(8), slow()));
-                route.get("/api-keys", api_keys::index);
-                route.post("/api-keys", api_keys::store);
+                route.get("/connections", connections::index);
                 route
-                    .delete("/api-keys/{access_token}", api_keys::destroy)
+                    .delete("/connections/{access_token}", connections::destroy)
                     .middleware(slow());
             });
     });

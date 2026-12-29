@@ -43,13 +43,13 @@ pub struct Progress {
 pub async fn create(
     user: &User,
     track: &Track,
-    key: &AccessToken,
+    agent: &AccessToken,
     from: Option<Date>,
     to: Option<Date>,
     pictures: Pictures,
 ) -> laravel::Result<Export> {
     let open = Export::query()
-        .filter(Export::access_token_id.eq(key.id) & Export::open())
+        .filter(Export::access_token_id.eq(agent.id) & Export::open())
         .count()
         .await?;
     if open >= MAX_OPEN_EXPORTS {
@@ -76,7 +76,7 @@ pub async fn create(
         // A new request replaces the one still waiting on the phone, so nobody faces a pile of them...
         Export::query()
             .filter(
-                Export::access_token_id.eq(key.id)
+                Export::access_token_id.eq(agent.id)
                     & Export::track_id.eq(track.id)
                     & Export::approved_at.is_null()
                     & Export::declined_at.is_null(),
@@ -87,7 +87,7 @@ pub async fn create(
             id: laravel::str::uuid7(),
             track,
             user,
-            access_token: key,
+            access_token: agent,
             approved_at: track.storage.is_on_server().then_some(now),
             expires_at: now.plus(LIFETIME_HOURS.hours()),
         })
@@ -245,8 +245,8 @@ async fn erase(export: &mut Export) -> laravel::Result<()> {
     .await
 }
 
-pub async fn erase_all_of(key: &AccessToken) -> laravel::Result<()> {
-    erase_where(Export::access_token_id.eq(key.id)).await
+pub async fn erase_all_of(agent: &AccessToken) -> laravel::Result<()> {
+    erase_where(Export::access_token_id.eq(agent.id)).await
 }
 
 /// "Erase now" must not leave a copy behind in an export.

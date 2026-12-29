@@ -8,9 +8,8 @@ use laravel::time::{Timestamp, civil::Date};
 use laravel::validation::Sometimes;
 use serde::Serialize;
 
-use crate::http::guards::current_token_kind;
 use crate::http::handlers::tracks::{Deletion, authorize};
-use crate::models::{Alignment, Photo, Role, Source, TokenKind, Track, User};
+use crate::models::{Alignment, Photo, Role, Source, Track, User};
 use crate::notifications;
 use crate::trash;
 
@@ -101,9 +100,13 @@ pub async fn store(
     track: Track,
     Valid(input): Valid<NewPhoto>,
 ) -> laravel::Result<Created<PhotoResource>> {
-    authorize(&user, &track).await?;
+    Ok(Created(resource(add(&user, &track, input, false).await?).await?))
+}
 
-    let from_agent = current_token_kind() == Some(TokenKind::ApiKey);
+/// Everyone's photos come in here: the app's, and the ones an agent imports.
+pub async fn add(user: &User, track: &Track, input: NewPhoto, from_agent: bool) -> laravel::Result<Photo> {
+    authorize(user, track).await?;
+
     if input.photo.is_none() && (from_agent || track.storage.is_on_server()) {
         laravel::abort!(422, "The photo field is required for this track.");
     }
@@ -115,7 +118,7 @@ pub async fn store(
     if let Some(id) = input.id
         && let Some(existing) = Photo::find(id).await?
     {
-        return already_stored(existing, &track).await;
+        return already_stored(existing, track);
     }
 
     let id = input.id.unwrap_or_else(laravel::str::uuid7);
@@ -144,7 +147,7 @@ pub async fn store(
 
     let inserted = create!(Photo {
         id,
-        track: &track,
+        track,
         taken_on: input.taken_on,
         captured_at: input.captured_at.unwrap_or_else(|| laravel::now().timestamp()),
         source,
@@ -164,7 +167,7 @@ pub async fn store(
             if blob_path.is_some() && blob_path != existing.blob_path {
                 discard(blob_path.as_deref()).await;
             }
-            return already_stored(existing, &track).await;
+            return already_stored(existing, track);
         }
         Err(error) => {
             discard(blob_path.as_deref()).await;
@@ -177,11 +180,11 @@ pub async fn store(
     }
 
     // The photo is saved; a push failure must not turn the upload into an error...
-    if let Err(error) = notifications::photo_added(&track, &photo, &user).await {
+    if let Err(error) = notifications::photo_added(track, &photo, user).await {
         laravel::report(error);
     }
 
-    Ok(Created(resource(photo).await?))
+    Ok(photo)
 }
 
 pub async fn show(
@@ -232,11 +235,11 @@ pub async fn destroy(
 }
 
 /// The same client ID sent twice is a no-op; reusing it on another track is a client bug.
-async fn already_stored(existing: Photo, track: &Track) -> laravel::Result<Created<PhotoResource>> {
+fn already_stored(existing: Photo, track: &Track) -> laravel::Result<Photo> {
     if existing.track_id != track.id {
         return Err(PhotoIdTaken.into());
     }
-    Ok(Created(resource(existing).await?))
+    Ok(existing)
 }
 
 /// An image stored for a row that never got written would be an orphan nobody can see or erase.

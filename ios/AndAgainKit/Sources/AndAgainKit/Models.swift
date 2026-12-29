@@ -299,12 +299,10 @@ public struct User: Codable, Equatable, Sendable {
     public var email: String?
 }
 
-public struct APIKey: Codable, Identifiable, Equatable, Sendable {
+/// An AI agent the person let in, by signing in where the agent runs.
+public struct Connection: Codable, Identifiable, Equatable, Sendable {
     public var id: Int
     public var name: String
-    public var hint: String
     public var lastUsedAt: Date?
     public var createdAt: Date
-    /// Present only in the response that created the key.
-    public var token: String?
 }

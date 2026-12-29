@@ -1,12 +1,13 @@
-use app::models::{AccessToken, Reminder, TokenKind, Track, TrackMember, User};
+use app::models::{AccessToken, Reminder, Track, TrackMember, User};
 use app::services::push::Push;
+use app::testing::connect_agent;
 use laravel::http::client::Attachment;
 use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
 
 async fn phone(user: &User, apns: &str) -> laravel::Result<String> {
-    let issued = AccessToken::issue(user, TokenKind::Device, "iPhone").await?;
+    let issued = AccessToken::issue_device(user, "iPhone").await?;
     let mut token = issued.token;
     update!(token {
         apns_token: Some(apns.to_owned())
@@ -27,13 +28,13 @@ async fn upload(app: &Application, track: &Track, by: &User, taken_on: &str) {
 #[laravel::test]
 async fn phones_register_their_push_token(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let old = AccessToken::issue(&user, TokenKind::Device, "old install").await?;
+    let old = AccessToken::issue_device(&user, "old install").await?;
     let mut old_token = old.token;
     update!(old_token {
         apns_token: Some("ab".repeat(32))
     })
     .await?;
-    let current = AccessToken::issue(&user, TokenKind::Device, "iPhone").await?;
+    let current = AccessToken::issue_device(&user, "iPhone").await?;
 
     app.put("/api/v1/auth/token/push")
         .token(&current.plaintext)
@@ -47,9 +48,9 @@ async fn phones_register_their_push_token(app: Application) -> laravel::Result<(
     // The reinstalled app's old session no longer receives the same pushes twice...
     assert_eq!(AccessToken::find_or_fail(old_token.id).await?.apns_token, None);
 
-    let key = AccessToken::issue(&user, TokenKind::ApiKey, "agent").await?;
+    let (_, agent) = connect_agent(&user, "Claude", "photos:read photos:add").await?;
     app.put("/api/v1/auth/token/push")
-        .token(&key.plaintext)
+        .token(&agent)
         .json(json!({ "token": "cd".repeat(32) }))
         .await
         .assert_unauthorized();

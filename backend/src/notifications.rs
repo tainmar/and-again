@@ -61,11 +61,11 @@ pub async fn member_joined(track: &Track, member: &User) -> laravel::Result<()> 
 
 /// An agent asked for pictures that live on this person's phone; nothing is sent until they say yes.
 /// At most one alert every 10 minutes, so a looping agent can't light up the phone.
-pub async fn export_requested(user: &User, track: &Track, key: &AccessToken, photos: i64) -> laravel::Result<()> {
+pub async fn export_requested(user: &User, track: &Track, agent: &AccessToken, photos: i64) -> laravel::Result<()> {
     let alert = cache::add(&format!("push:export:{}", user.id), true, 10.minutes())
         .await?
         .then(|| Alert {
-            title: format!("{} is asking for photos", key.name),
+            title: format!("{} is asking for photos", agent.name),
             body: format!(
                 "{photos} photos of {}. Open and-again to send them or decline.",
                 track.name

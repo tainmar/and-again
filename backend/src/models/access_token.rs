@@ -1,28 +1,21 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::models::User;
+use crate::models::{OAuthToken, User};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum TokenKind {
     /// Full access, issued to the iOS app after Sign in with Apple...
     Device,
-    /// Scoped, throttled key a user hands to their own agent for imports...
-    ApiKey,
+    /// An agent the user connected. The row is the connection; the tokens it uses are its `oauth_tokens`...
+    Agent,
 }
 
-impl TokenKind {
-    fn prefix(self) -> &'static str {
-        match self {
-            TokenKind::Device => "aad_",
-            TokenKind::ApiKey => "aak_",
-        }
-    }
-}
+const DEVICE_PREFIX: &str = "aad_";
 
 #[model]
 pub struct AccessToken {
@@ -44,6 +37,8 @@ pub struct AccessToken {
 
     #[belongs_to]
     pub user: BelongsTo<User>,
+    #[has_many]
+    pub oauth_tokens: HasMany<OAuthToken>,
 }
 
 /// A freshly minted token: the plaintext exists only here and in the one response that returns it...
@@ -53,14 +48,14 @@ pub struct NewToken {
 }
 
 impl AccessToken {
-    pub async fn issue(user: &User, kind: TokenKind, name: &str) -> laravel::Result<NewToken> {
+    pub async fn issue_device(user: &User, name: &str) -> laravel::Result<NewToken> {
         let secret = laravel::str::random(40);
-        let plaintext = format!("{}{secret}", kind.prefix());
-        let hint = format!("{}…{}", kind.prefix(), &secret[secret.len() - 4..]);
+        let plaintext = format!("{DEVICE_PREFIX}{secret}");
+        let hint = format!("{DEVICE_PREFIX}…{}", &secret[secret.len() - 4..]);
 
         let token = laravel::model::create!(AccessToken {
             user,
-            kind,
+            kind: TokenKind::Device,
             name,
             token_hash: Self::hash(&plaintext),
             hint,
@@ -68,6 +63,18 @@ impl AccessToken {
         .await?;
 
         Ok(NewToken { token, plaintext })
+    }
+
+    /// Nobody holds a token for this row: the hash is of a secret that is thrown away.
+    pub async fn connect_agent(user: &User, name: &str) -> laravel::Result<AccessToken> {
+        laravel::model::create!(AccessToken {
+            user,
+            kind: TokenKind::Agent,
+            name,
+            token_hash: Self::hash(&laravel::str::random(40)),
+            hint: "",
+        })
+        .await
     }
 
     pub async fn find_by_plaintext(plaintext: &str) -> laravel::Result<Option<AccessToken>> {

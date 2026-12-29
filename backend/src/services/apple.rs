@@ -20,6 +20,8 @@ const KEYS_URL: &str = "https://appleid.apple.com/auth/keys";
 pub struct AppleClaims {
     pub sub: String,
     pub email: Option<String>,
+    /// Only on tokens from the website, which sends one.
+    pub nonce: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error, Status)]
@@ -30,6 +32,7 @@ pub struct InvalidIdentityToken;
 /// Verifies Sign in with Apple identity tokens against Apple's published signing keys...
 pub struct AppleIdentity {
     audiences: Vec<String>,
+    web_client_id: Option<String>,
     fakes: Option<Mutex<HashMap<String, AppleClaims>>>,
 }
 
@@ -37,6 +40,7 @@ pub struct AppleIdentity {
 async fn apple_identity(config: Section<Apple>) -> laravel::Result<AppleIdentity> {
     Ok(AppleIdentity {
         audiences: config.audiences.clone(),
+        web_client_id: config.web_client_id.clone(),
         fakes: None,
     })
 }
@@ -47,11 +51,22 @@ impl AppleIdentity {
 
         AppleIdentity {
             audiences: Vec::new(),
+            web_client_id: None,
             fakes: Some(Mutex::new(tokens)),
         }
     }
 
+    /// A token the iOS app got.
     pub async fn verify(&self, identity_token: &str) -> laravel::Result<AppleClaims> {
+        self.verify_for(&self.audiences, identity_token).await
+    }
+
+    /// A token from Sign in with Apple on the website. The two are never interchangeable.
+    pub async fn verify_web(&self, identity_token: &str) -> laravel::Result<AppleClaims> {
+        self.verify_for(self.web_client_id.as_slice(), identity_token).await
+    }
+
+    async fn verify_for(&self, audiences: &[String], identity_token: &str) -> laravel::Result<AppleClaims> {
         if let Some(fakes) = &self.fakes {
             let fakes = fakes.lock().expect("fake apple tokens poisoned");
             return fakes
@@ -73,7 +88,7 @@ impl AppleIdentity {
 
         let mut validation = Validation::new(Algorithm::RS256);
         validation.set_issuer(&[ISSUER]);
-        validation.set_audience(&self.audiences);
+        validation.set_audience(audiences);
 
         let data = decode::<AppleClaims>(identity_token, &key, &validation).map_err(|_| InvalidIdentityToken)?;
 
