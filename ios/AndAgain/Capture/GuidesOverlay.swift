@@ -16,7 +16,7 @@ struct GuidesOverlay: View {
                     path.addLine(to: CGPoint(x: size.width, y: y * size.height))
                 }
             }
-            .stroke(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+            .stroke(Color.chalk.opacity(0.9), style: StrokeStyle(lineWidth: 2, dash: [10, 6]))
             .shadow(color: .black.opacity(0.5), radius: 1)
 
             Label("eyes", systemImage: "eye")
@@ -45,8 +45,7 @@ struct GuidesEditor: View {
                 if let sample {
                     Image(uiImage: sample).resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
                 } else {
-                    LinearGradient(colors: [.gray.opacity(0.5), .gray.opacity(0.2)], startPoint: .top, endPoint: .bottom)
-                    Image(systemName: "face.dashed").font(.system(size: size.width * 0.5, weight: .ultraLight)).foregroundStyle(.white.opacity(0.4))
+                    PaperFace(look: 0)
                 }
                 GuidesOverlay(guides: guides)
                 handle(y: guides.eyesY * size.height, size: size) { y in
@@ -56,8 +55,9 @@ struct GuidesEditor: View {
                     guides.mouthY = max(min(y / size.height, 0.95), guides.eyesY + 0.05)
                 }
                 Circle()
-                    .fill(.white)
-                    .frame(width: 22, height: 22)
+                    .fill(Color.lensBlue)
+                    .stroke(Color.chalk, lineWidth: 3)
+                    .frame(width: 28, height: 28)
                     .position(x: guides.centerX * size.width, y: size.height - 18)
                     .gesture(DragGesture().onChanged { value in
                         guides.centerX = min(max(value.location.x / size.width, 0.2), 0.8)
@@ -65,13 +65,14 @@ struct GuidesEditor: View {
             }
         }
         .aspectRatio(3 / 4, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipped()
     }
 
     private func handle(y: CGFloat, size: CGSize, onDrag: @escaping (CGFloat) -> Void) -> some View {
-        Capsule()
-            .fill(.white)
-            .frame(width: 44, height: 14)
+        Rectangle()
+            .fill(Color.lensBlue)
+            .stroke(Color.chalk, lineWidth: 3)
+            .frame(width: 44, height: 20)
             .position(x: size.width - 30, y: y)
             .gesture(DragGesture().onChanged { onDrag($0.location.y) })
     }

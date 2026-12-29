@@ -6,10 +6,15 @@ import UserNotifications
 /// Push plumbing SwiftUI doesn't expose: device token registration, background (silent) pushes,
 /// and showing alerts while the app is open.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    weak var model: AppModel?
+    weak var model: AppModel? {
+        didSet { openTappedReminder() }
+    }
+    /// A tap can start the app, before there is a model to tell.
+    private var tappedReminder: UUID?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         startCrashReporting()
+        Theme.applyToBars()
         UNUserNotificationCenter.current().delegate = self
         // Silent pushes need no permission prompt, so register even before reminders are allowed...
         application.registerForRemoteNotifications()
@@ -49,5 +54,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
+    }
+
+    /// A reminder opens the camera, not a screen with a camera button.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        tappedReminder = NotificationScheduler.track(of: response.notification)
+        openTappedReminder()
+    }
+
+    private func openTappedReminder() {
+        guard let model, let track = tappedReminder else { return }
+        tappedReminder = nil
+        model.openCamera(for: track)
     }
 }

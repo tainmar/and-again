@@ -6,8 +6,9 @@ import SwiftUI
 
 struct TrackDetailView: View {
     let track: Track
+    /// Set when this track is the only one, and its screen the home screen.
+    var home: HomeActions?
     @Environment(AppModel.self) private var model
-    @State private var capturing = false
     @State private var editing = false
     @State private var sharing = false
     @State private var picking = false
@@ -19,60 +20,47 @@ struct TrackDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 12) {
-                    Button { capturing = true } label: {
-                        Label(model.hasPhoto(in: track, on: model.today(for: track)) ? "Take another" : "Take today's photo",
-                              systemImage: "camera.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    NavigationLink { PlayerView(track: track) } label: {
-                        Label("Play", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(photos.isEmpty)
+            VStack(alignment: .leading, spacing: 0) {
+                if home != nil {
+                    HomeHeader { menu }
+                    ExportRequestRows()
                 }
-
+                Today(track: track, photos: photos)
+                WeekStrip(days: Week.days(photos, today: model.today(for: track)))
+                Rule()
+                if track.reminder.mode != .off && model.reminderPermission != nil && !model.remindersAreAllowed {
+                    RemindersOffRow()
+                } else {
+                    reminder
+                }
+                Rule()
                 if let adding {
                     ProgressView(value: Double(adding.done), total: Double(adding.total)) {
                         Text("Adding \(adding.done) of \(adding.total)…")
                     }
+                    .tint(.frameRed)
+                    .padding(16)
                 }
-
-                if let first = photos.first {
-                    Text("^[\(photos.count) photo](inflect: true) since \(first.takenOn.text)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                if let home, Playback.dayCount(photos) >= 3, !model.milestones.declinedSecondTrack {
+                    SecondTrackOffer(accept: { home.show(.newTrack) }, decline: model.declineSecondTrack)
                 }
-
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 4), spacing: 2) {
-                    ForEach(photos.reversed()) { photo in
-                        Thumbnail(photo: photo, track: track)
-                            .contextMenu {
-                                if let uploader = model.uploaderName(of: photo, in: track) {
-                                    Text("Added by \(uploader)")
-                                }
-                                if model.canDelete(photo, in: track) {
-                                    Button("Delete", role: .destructive) { deleting = photo }
-                                }
-                            }
-                    }
+                if photos.count > 1, let first = photos.first {
+                    Text("Since \(first.takenOn.text)")
+                        .font(.strong)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 24)
+                        .padding(.bottom, 12)
                 }
+                if photos.count > 1 { grid }
             }
-            .padding()
+            .foregroundStyle(Color.ink)
+            .padding(.bottom, 24)
         }
-        .navigationTitle(track.name)
-        .toolbar {
-            Menu("More", systemImage: "ellipsis.circle") {
-                Button("Share with family", systemImage: "person.badge.plus") { sharing = true }
-                Button("Add photos from library", systemImage: "photo.on.rectangle") { picking = true }
-                    .disabled(adding != nil)
-                Button("Edit track", systemImage: "slider.horizontal.3") { editing = true }
-            }
-        }
-        .fullScreenCover(isPresented: $capturing) { CaptureView(track: track) }
+        .background(Color.paper)
+        .refreshable { await model.sync() }
+        .navigationTitle(home == nil ? track.name : "and-again")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if home == nil { menu } }
         .sheet(isPresented: $editing) { TrackEditorView(track: track) }
         .sheet(isPresented: $sharing) { ShareTrackView(track: track) }
         .photosPicker(isPresented: $picking, selection: $picked, maxSelectionCount: 500, matching: .images, photoLibrary: .shared())
@@ -96,22 +84,243 @@ struct TrackDetailView: View {
             }
         }
     }
+
+    private var menu: some View {
+        Menu {
+            Section {
+                Button("Add old photos", systemImage: "photo.on.rectangle") { picking = true }.disabled(adding != nil)
+                Button("Share with family", systemImage: "person.badge.plus") { sharing = true }
+                Button("Customize", systemImage: "slider.horizontal.3") { editing = true }
+            }
+            if let home {
+                Section {
+                    Button("New track", systemImage: "plus") { home.show(.newTrack) }
+                    Button("Join with a code", systemImage: "person.2") { home.show(.join) }
+                }
+                Section {
+                    Button("Settings", systemImage: "gearshape") { home.show(.settings) }
+                }
+            }
+        } label: {
+            if home == nil { Image(systemName: "ellipsis") } else { HeaderIcon(systemName: "ellipsis") }
+        }
+        .accessibilityLabel("More")
+    }
+
+    private var reminder: some View {
+        Button { editing = true } label: {
+            HStack {
+                Text(track.reminder.text)
+                Spacer()
+                Text("Change").underline()
+            }
+            .font(.small)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+        }
+        .buttonStyle(.tile)
+        .accessibilityLabel("\(track.reminder.text). Change")
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 4), spacing: 3) {
+            ForEach(photos.reversed()) { photo in
+                Thumbnail(photo: photo, track: track)
+                    .aspectRatio(3 / 4, contentMode: .fit)
+                    .accessibilityElement()
+                    .accessibilityLabel(photo.takenOn.text)
+                    .contextMenu {
+                        if model.waiting.contains(photo.id) {
+                            Text("Waiting to upload")
+                        }
+                        if let uploader = model.uploaderName(of: photo, in: track) {
+                            Text("Added by \(uploader)")
+                        }
+                        if model.canDelete(photo, in: track) {
+                            Button("Delete", role: .destructive) { deleting = photo }
+                        }
+                    }
+            }
+        }
+    }
+}
+
+/// Today's photo, or the lens to take it, next to three tiles: how many so far, take, play.
+private struct Today: View {
+    let track: Track
+    let photos: [Photo]
+    @Environment(AppModel.self) private var model
+
+    private var today: Photo? { photos.last.flatMap { $0.takenOn == model.today(for: track) ? $0 : nil } }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Group {
+                if let today {
+                    Thumbnail(photo: today, track: track, isLarge: true)
+                        .accessibilityElement()
+                        .accessibilityLabel("Today’s photo")
+                } else {
+                    lens
+                }
+            }
+            .aspectRatio(3 / 4, contentMode: .fit)
+            .containerRelativeFrame(.horizontal, count: 3, span: 2, spacing: 0)
+
+            VStack(spacing: 0) {
+                count
+                take
+                play
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var lens: some View {
+        Button { model.camera = track } label: {
+            Color.lensBlue
+                .overlay {
+                    GeometryReader { proxy in
+                        Lens().frame(width: proxy.size.width)
+                            .position(x: proxy.size.width * 0.62, y: proxy.size.height * 0.36)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Text("Take today’s\nphoto")
+                        .font(.heading)
+                        .textCase(.lowercase)
+                        .foregroundStyle(Color.chalk)
+                        .multilineTextAlignment(.leading)
+                        .padding(16)
+                }
+                .clipped()
+        }
+        .buttonStyle(.tile)
+        .accessibilityLabel("Take today’s photo")
+    }
+
+    private var count: some View {
+        Color.frameRed
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(photos.count, format: .number).font(.poster).lineLimit(1).minimumScaleFactor(0.4)
+                    Text(photos.count == 1 ? "photo" : "photos").font(.small)
+                }
+                .foregroundStyle(Color.chalk)
+                .padding(12)
+            }
+            .accessibilityElement()
+            .accessibilityLabel("^[\(photos.count) photo](inflect: true)")
+    }
+
+    /// Before today's photo, the big lens is the button and this shows the last one.
+    @ViewBuilder
+    private var take: some View {
+        if today != nil {
+            Button { model.camera = track } label: {
+                Color.lensBlue
+                    .overlay(alignment: .topTrailing) { Lens().frame(width: 52).padding(10) }
+                    .overlay(alignment: .bottomLeading) { Text("another").font(.small).foregroundStyle(Color.chalk).padding(12) }
+            }
+            .buttonStyle(.tile)
+            .accessibilityLabel("Take another")
+        } else if let last = photos.last {
+            Thumbnail(photo: last, track: track)
+                .accessibilityElement()
+                .accessibilityLabel("Last photo, \(last.takenOn.text)")
+        } else {
+            Color.coal.overlay { Mark().padding(24) }
+        }
+    }
+
+    private var play: some View {
+        NavigationLink { PlayerView(track: track) } label: {
+            Color.playYellow
+                .overlay(alignment: .topTrailing) {
+                    Triangle().fill(Color.coal).frame(width: 42, height: 48).padding(12).opacity(photos.count > 1 ? 1 : 0.3)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Text(photos.count > 1 ? "play" : "from\nphoto two").font(.small).foregroundStyle(Color.coal).padding(12)
+                }
+        }
+        .buttonStyle(.tile)
+        .disabled(photos.count < 2)
+        .accessibilityLabel("Play")
+    }
+}
+
+private struct WeekStrip: View {
+    let days: [Week.Entry]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(days) { entry in
+                VStack(spacing: 6) {
+                    shape(entry.mark).frame(width: 18, height: 18)
+                    Text(letter(entry.day)).font(.tiny)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement()
+                .accessibilityLabel(entry.day.text)
+                .accessibilityValue(entry.mark == .taken ? "Photo taken" : entry.mark == .open ? "Not yet" : "No photo")
+            }
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 8)
+    }
+
+    @ViewBuilder
+    private func shape(_ mark: Week.Mark) -> some View {
+        switch mark {
+        case .taken: Rectangle().fill(Color.frameRed)
+        case .missed: Rectangle().strokeBorder(Color.ink, lineWidth: 2)
+        case .open: Circle().strokeBorder(Color.accentColor, lineWidth: 4)
+        case .before: Circle().fill(Color.ink.opacity(0.3)).frame(width: 5, height: 5)
+        }
+    }
+
+    private func letter(_ day: Day) -> String {
+        Calendar.current.veryShortStandaloneWeekdaySymbols[day.isoWeekday % 7]
+    }
+}
+
+/// Several tracks come up once the habit is there, not before.
+private struct SecondTrackOffer: View {
+    let accept: () -> Void
+    let decline: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Who else is changing?").font(.heading).textCase(.lowercase)
+            Text("You can follow a child, a parent or the dog too, each with their own film.").font(.text)
+            HStack(spacing: 12) {
+                Button("Add someone", action: accept).buttonStyle(.block(.coal, text: .chalk))
+                Button("No thanks", action: decline).buttonStyle(.block(.coal.opacity(0.12), text: .coal))
+            }
+        }
+        .foregroundStyle(Color.coal)
+        .padding(16)
+        .background(Color.playYellow)
+    }
 }
 
 private struct Thumbnail: View {
     let photo: Photo
     let track: Track
+    /// Too big on screen for the grid's small copy.
+    var isLarge = false
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
 
     var body: some View {
-        Color.secondary.opacity(0.15)
-            .aspectRatio(3 / 4, contentMode: .fit)
+        Color.ink.opacity(0.12)
             .overlay {
                 if let image { Image(uiImage: image).resizable().scaledToFill() }
             }
             .clipped()
-            .task { image = await model.thumbnail(for: photo, in: track) }
+            .task(id: photo.id) {
+                image = isLarge ? await model.frame(for: photo, in: track) : await model.thumbnail(for: photo, in: track)
+            }
             // The grid keeps the state of cells it scrolled past...
             .onDisappear { image = nil }
     }

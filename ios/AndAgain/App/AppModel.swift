@@ -1,6 +1,7 @@
 import AndAgainKit
 import Observation
 import UIKit
+import UserNotifications
 
 @MainActor
 @Observable
@@ -10,8 +11,17 @@ final class AppModel {
     private(set) var tracks: [Track] = []
     private(set) var photos: [UUID: [Photo]] = [:]
     private(set) var isSyncing = false
-    /// Photos taken on this phone that haven't reached their storage and the server yet.
-    private(set) var pendingUploads = 0
+    /// Until the first answer from the server, an empty list means nothing.
+    private(set) var hasLoaded = false
+    private(set) var isUnreachable = false
+    /// Photos taken on this phone that haven't reached their storage and the server yet. They are in
+    /// `photos` like the others: whoever just took today's photo must not be asked for it again.
+    private(set) var waiting: Set<UUID> = []
+    private(set) var milestones = Milestones.load()
+    /// Nil until iOS has answered.
+    private(set) var reminderPermission: UNAuthorizationStatus?
+    /// The track whose camera is open.
+    var camera: Track?
     /// People on each shared track, loaded when a shared track is opened.
     private(set) var members: [UUID: [Member]] = [:]
     private(set) var recentlyDeleted = RecentlyDeleted()
@@ -28,9 +38,15 @@ final class AppModel {
     private let outbox = Outbox()
     private var delivering: Set<UUID> = []
     private var announcedRequests: Set<UUID> = []
+    private var cameraAfterSync: UUID?
 
     init() {
-        let token = Keychain.get("api.token")
+        var token = Keychain.get("api.token")
+        #if DEBUG
+        // For the UI tests, which can't get past Sign in with Apple and share one simulator.
+        token = ProcessInfo.processInfo.environment["AND_AGAIN_TOKEN"] ?? token
+        if ProcessInfo.processInfo.arguments.contains("-fresh") { milestones = Milestones() }
+        #endif
         api = APIClient(baseURL: Config.apiURL, token: token)
         isSignedIn = token != nil
     }
@@ -61,6 +77,7 @@ final class AppModel {
             try await api.deleteAccount()
             for track in tracks { await LocalCache.shared.removeAll(track: track.id) }
             await outbox.removeAll()
+            remember { $0 = Milestones() }
             forgetSession()
         }
     }
@@ -77,8 +94,83 @@ final class AppModel {
         recentlyDeleted = RecentlyDeleted()
         exportRequests = []
         reviewedRequest = nil
+        hasLoaded = false
+        waiting = []
+        camera = nil
         NotificationScheduler.cancelAll()
         GoogleAuth.shared.disconnect()
+    }
+
+    // MARK: Getting started
+
+    /// Someone takes their first photo before they have an account. The track and the photo wait on this
+    /// phone, and go up once they sign in. Nil: "later" to the camera, but the track is made anyway, so
+    /// that the app opens on the camera button and never on a form.
+    func startFirstTrack(with photo: UIImage?, isSelfie: Bool) async {
+        let subject = if let photo { await LandmarkDetector.subject(of: photo) } else { Subject.person }
+        let first = milestones.firstTrack ?? FirstTrack(subject: subject, isSelfie: isSelfie)
+        remember { $0.firstTrack = first }
+        if let photo { await capture(photo, for: first.track, source: .camera) }
+        await sync()
+    }
+
+    private func createFirstTrack() async throws {
+        guard let first = milestones.firstTrack else { return }
+        do {
+            // Sending the same ID twice makes one track, so a lost answer does no harm...
+            _ = try await api.createTrack(first.track)
+        } catch let error as APIError where PendingCapture.refusedForGood(error.status) {
+            // Asking again would block every sync from here on...
+            lastError = error.localizedDescription
+        }
+        remember { $0.firstTrack = nil }
+    }
+
+    func declineSecondTrack() {
+        remember { $0.declinedSecondTrack = true }
+    }
+
+    private func remember(_ change: (inout Milestones) -> Void) {
+        change(&milestones)
+        milestones.save()
+    }
+
+    // MARK: Reminders
+
+    /// Someone who signed in without going through the first run, on a new phone or from an invite.
+    var needsReminderExplanation: Bool {
+        reminderPermission == .notDetermined && !milestones.explainedReminders
+            && tracks.contains { $0.reminder.mode != .off || $0.isShared }
+    }
+
+    var remindersAreAllowed: Bool {
+        [.authorized, .provisional, .ephemeral].contains(reminderPermission)
+    }
+
+    /// Asked for once the app has said what reminders are for.
+    func allowReminders() async {
+        await NotificationScheduler.askPermission()
+        await skipReminders()
+        await rescheduleReminders()
+    }
+
+    func skipReminders() async {
+        remember { $0.explainedReminders = true }
+        await checkReminderPermission()
+    }
+
+    /// It can change in Settings at any time.
+    func checkReminderPermission() async {
+        reminderPermission = await NotificationScheduler.permission()
+    }
+
+    /// From a reminder. On a cold start the tracks aren't there yet.
+    func openCamera(for id: UUID) {
+        if let track = tracks.first(where: { $0.id == id }) {
+            camera = track
+        } else {
+            cameraAfterSync = id
+        }
     }
 
     // MARK: Sync
@@ -86,18 +178,33 @@ final class AppModel {
     func sync() async {
         guard isSignedIn, !isSyncing else { return }
         isSyncing = true
+        isUnreachable = false
         defer { isSyncing = false }
 
         let done: Void? = await run {
             user = try await api.me()
-            tracks = try await api.tracks().sorted { $0.position < $1.position }
-            for track in tracks {
-                photos[track.id] = Playback.ordered(try await api.allPhotos(in: track.id))
+            try await createFirstTrack()
+            let current = try await api.tracks().sorted { $0.position < $1.position }
+            // Photos first: a track that appears without them asks for a photo that was already taken...
+            for track in current {
+                let stored = try await api.allPhotos(in: track.id)
+                let known = Set(stored.map(\.id))
+                let unsent = await outbox.all().filter { $0.track == track.id }
+                waiting.formUnion(unsent.map(\.id))
+                photos[track.id] = Playback.ordered(stored + unsent.map(\.photo).filter { !known.contains($0.id) })
+            }
+            tracks = current
+            hasLoaded = true
+            if !milestones.hasSignedIn { remember { $0.hasSignedIn = true } }
+            if let id = cameraAfterSync {
+                cameraAfterSync = nil
+                camera = tracks.first { $0.id == id }
             }
             await flushOutbox()
             await rescheduleReminders()
             try await loadExportRequests()
         }
+        isUnreachable = done == nil && !hasLoaded
         // Last, so an import that can't be saved doesn't hold back reminders and requests...
         if done != nil { await run { try await drainInbox() } }
     }
@@ -127,14 +234,19 @@ final class AppModel {
     }
 
     func rescheduleReminders() async {
-        let taken = photos.mapValues { Set($0.map(\.takenOn)) }
-        await NotificationScheduler.reschedule(tracks: tracks, takenDays: taken)
+        var taken = photos.mapValues { Set($0.map(\.takenOn)) }
+        // The ones still on this phone too: before the first sync, `photos` doesn't have them...
+        for pending in await outbox.all() { taken[pending.track, default: []].insert(pending.day) }
+        // Someone who stops at the sign-in still gets the reminders they just said yes to...
+        let current = isSignedIn ? tracks : [milestones.firstTrack?.track].compactMap { $0 }
+        await NotificationScheduler.reschedule(tracks: current, takenDays: taken)
     }
 
     // MARK: Tracks
 
     /// False when it wasn't saved, so the form keeps what was typed.
     func save(_ track: Track) async -> Bool {
+        let before = tracks.first { $0.id == track.id }?.reminder
         let done: Void? = await run {
             let saved = tracks.contains(where: { $0.id == track.id })
                 ? try await api.updateTrack(track)
@@ -144,6 +256,11 @@ final class AppModel {
             } else {
                 tracks.append(saved)
                 photos[saved.id] = []
+            }
+            // Not on every save: renaming a track is no moment for iOS to bring up notifications...
+            if saved.reminder.mode != .off && saved.reminder != before {
+                await NotificationScheduler.askPermission()
+                await checkReminderPermission()
             }
             await rescheduleReminders()
         }
@@ -220,7 +337,12 @@ final class AppModel {
     }
 
     func canDelete(_ photo: Photo, in track: Track) -> Bool {
-        track.isOwner || photo.uploadedBy == user?.id
+        !waiting.contains(photo.id) && (track.isOwner || photo.uploadedBy == user?.id)
+    }
+
+    /// Photos that are in the track's storage, which then can't change any more.
+    func hasStoredPhotos(in track: Track) -> Bool {
+        photos[track.id]?.contains { !waiting.contains($0.id) } ?? false
     }
 
     func createInvite(for track: Track, maxUses: Int?) async -> Invite? {
@@ -253,7 +375,8 @@ final class AppModel {
     /// then switches storage. Running it again resumes: uploaded photos are skipped. Returns how
     /// many photos aren't on this device; unless that is zero, the track stays where it is.
     func moveToCloud(_ track: Track, progress: (Int, Int) -> Void) async -> Int {
-        let pending = (photos[track.id] ?? []).filter { !$0.hasBlob }
+        // Photos still in the outbox go straight to the new storage...
+        let pending = (photos[track.id] ?? []).filter { !$0.hasBlob && !waiting.contains($0.id) }
         var missing = 0
         await run {
             try await ScreenAwake.during {
@@ -434,9 +557,18 @@ final class AppModel {
             lastError = error.localizedDescription
             return
         }
+        waiting.insert(pending.id)
+        replace(pending.photo)
         NotificationScheduler.cancel(track: track.id, day: day)
         await deliver(pending.id, to: track, isNew: true)
-        pendingUploads = await outbox.all().count
+    }
+
+    /// The one taken before signing in.
+    func firstPhoto() async -> UIImage? {
+        guard let first = milestones.firstTrack,
+              let pending = await outbox.all().last(where: { $0.track == first.id })
+        else { return nil }
+        return await LocalCache.shared.image(photo: pending.id, track: pending.track)
     }
 
     private func flushOutbox() async {
@@ -446,14 +578,17 @@ final class AppModel {
             } else if pending.queuedAt < Date().addingTimeInterval(-30 * 86_400) {
                 // The track may be in Recently Deleted and come back, so this waits well past that window...
                 await outbox.remove(pending.id)
+                waiting.remove(pending.id)
             }
         }
-        pendingUploads = await outbox.all().count
     }
 
     /// One attempt at the remaining steps of a pending capture. Errors are reported only for the
     /// photo just taken; later attempts stay quiet until they succeed or are refused.
     private func deliver(_ id: UUID, to track: Track, isNew: Bool) async {
+        // The first photo is taken before there is an account, and before the server knows its track: it
+        // would answer 404, which drops the photo...
+        guard isSignedIn, milestones.firstTrack?.id != track.id else { return }
         // A sync can start while the photo just taken is still on its way: one attempt at a time...
         guard delivering.insert(id).inserted else { return }
         defer { delivering.remove(id) }
@@ -472,12 +607,15 @@ final class AppModel {
                 source: pending.source, jpeg: isCloud ? jpeg : nil, deviceRef: isCloud ? nil : pending.deviceRef
             )
             await outbox.remove(id)
+            waiting.remove(id)
             replace(saved)
             await align(saved, in: track)
         } catch let error as APIError where error.isUnauthorized {
             forgetSession()
         } catch let error as APIError where PendingCapture.refusedForGood(error.status) {
             await outbox.remove(id)
+            waiting.remove(id)
+            photos[track.id]?.removeAll { $0.id == id }
             lastError = error.localizedDescription
         } catch {
             if isNew && !(error is URLError) {
@@ -546,7 +684,7 @@ final class AppModel {
     func run<T>(_ work: () async throws -> T) async -> T? {
         do {
             return try await work()
-        } catch let error as APIError where error.isUnauthorized {
+        } catch let error as APIError where error.isUnauthorized && isSignedIn {
             forgetSession()
         } catch is CancellationError {
         } catch {

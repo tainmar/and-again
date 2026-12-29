@@ -25,25 +25,39 @@ struct PlayerView: View {
     var body: some View {
         VStack(spacing: 16) {
             ZStack(alignment: .bottomLeading) {
-                Color.black
+                Color.coal
                 if let current {
                     Image(uiImage: current).resizable().scaledToFit()
                 }
                 if !showsDates, photos.indices.contains(index) {
                     Text(label(for: photos[index]))
-                        .font(.caption.monospacedDigit())
-                        .padding(6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(8)
+                        .font(.small)
+                        .foregroundStyle(Color.chalk)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.coal)
                 }
             }
             .aspectRatio(shape.preview, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
 
             HStack(spacing: 16) {
                 Button { isPlaying.toggle() } label: {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.title)
+                    Color.playYellow
+                        .overlay {
+                            if isPlaying {
+                                HStack(spacing: 7) {
+                                    Rectangle().frame(width: 8)
+                                    Rectangle().frame(width: 8)
+                                }
+                                .padding(.vertical, 18)
+                            } else {
+                                Triangle().padding(.vertical, 17).padding(.leading, 20).padding(.trailing, 16)
+                            }
+                        }
+                        .foregroundStyle(Color.coal)
+                        .frame(width: 60, height: 60)
                 }
+                .buttonStyle(.tile)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
                 .disabled(photos.isEmpty)
                 if photos.count > 1 {
@@ -51,37 +65,34 @@ struct PlayerView: View {
                         value: Binding(get: { Double(index) }, set: { index = Int($0) }),
                         in: 0...Double(photos.count - 1)
                     )
+                    .tint(.ink)
                     .accessibilityLabel("Position")
                 }
             }
 
-            Picker("Speed", selection: $fps) {
-                Text("Slow").tag(6)
-                Text("Normal").tag(12)
-                Text("Fast").tag(30)
-            }
-            .pickerStyle(.segmented)
+            BlockPicker("Speed", selection: $fps, [(6, "Slow"), (12, "Normal"), (30, "Fast")])
 
             if hasSeveralPerDay {
-                Picker("Frames", selection: $mode) {
-                    Text("Every photo").tag(PlaybackMode.everyPhoto)
-                    Text("One per day").tag(PlaybackMode.onePerDay)
-                }
-                .pickerStyle(.segmented)
+                BlockPicker("Frames", selection: $mode, [(.everyPhoto, "Every photo"), (.onePerDay, "One per day")])
             }
 
             if let videoProgress {
                 ProgressView(value: videoProgress) { Text("Making the video… Keep and-again open.") }
+                    .tint(.frameRed)
+                    .frame(minHeight: 56)
             } else if let video {
-                ShareLink("Share video", item: video).buttonStyle(.borderedProminent)
+                ShareLink("Share video", item: video).buttonStyle(.block(.lensBlue, text: .chalk))
             } else {
                 Button("Make a video") { makeVideo() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.block)
                     .disabled(photos.isEmpty)
             }
         }
-        .padding()
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper)
         .navigationTitle(track.name)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu("Options", systemImage: "slider.horizontal.3") {
                 Picker("Shape", selection: $shape) {

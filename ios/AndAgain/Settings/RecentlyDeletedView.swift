@@ -17,7 +17,7 @@ struct RecentlyDeletedView: View {
                             VStack(alignment: .leading) {
                                 Text(track.name)
                                 Text("^[\(track.photosCount) photo](inflect: true) · \(track.purgesAt.daysLeft())")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.tiny).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button("Restore") { Task { await model.restore(track) } }
@@ -40,12 +40,12 @@ struct RecentlyDeletedView: View {
                                 Color.secondary.opacity(0.15)
                             }
                             .frame(width: 48, height: 64)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipped()
 
                             VStack(alignment: .leading) {
                                 Text(trackName(deleted.photo.trackId))
                                 Text("\(deleted.photo.takenOn.text) · \(deleted.purgesAt.daysLeft())")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.tiny).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button("Restore") { Task { await model.restore(deleted) } }
@@ -64,6 +64,7 @@ struct RecentlyDeletedView: View {
                                        description: Text("Deleted tracks, and photos on and-again Cloud, stay here for 7 days."))
             }
         }
+        .paperList()
         .navigationTitle("Recently deleted")
         .toolbar {
             if !bin.tracks.isEmpty || !bin.photos.isEmpty {
