@@ -25,13 +25,15 @@ struct CaptureView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             ZStack {
-                if let captured {
-                    Image(uiImage: captured).resizable().scaledToFill()
-                } else if camera.accessDenied {
+                if camera.accessDenied {
                     noAccess
                 } else {
+                    // Stays under the photo just taken: removing the preview of a running camera sets the
+                    // camera up again on the main thread, and nothing is drawn until that is done.
                     CameraPreview(camera: camera)
-                    if let ghost {
+                    if let captured {
+                        Image(uiImage: captured).resizable().scaledToFill()
+                    } else if let ghost {
                         Image(uiImage: ghost).resizable().scaledToFill().opacity(ghostOpacity)
                     }
                 }
@@ -152,6 +154,7 @@ struct CaptureView: View {
     }
 
     private func close() {
+        camera.stop() // Before its preview goes, for the same reason.
         guard let onFirstPhoto else { return dismiss() }
         isSaving = true
         Task { await onFirstPhoto(nil, true) }
@@ -159,6 +162,7 @@ struct CaptureView: View {
 
     private func save() {
         guard let captured else { return }
+        camera.stop()
         isSaving = true
         Task {
             if let onFirstPhoto {
