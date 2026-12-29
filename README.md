@@ -187,14 +187,18 @@ iPhone 17 Pro and in dark on an iPhone SE, and keeps the pictures as the `screen
 
 ## Status, honestly
 
-- **Backend**: 69 tests pass against Postgres, clippy clean. CI also builds the Docker image (checked: runs
+- **Backend**: 87 tests pass against Postgres, clippy clean. CI also builds the Docker image (checked: runs
   as non-root, refuses an unsafe production config) and runs `cargo audit`. Live on Railway since 28 December
   2026, but **no photo has been stored in its bucket yet**.
 - **APNs sending is untested against Apple**: the client (HTTP/2, ES256 provider token, dead-token cleanup)
   compiles and is faked in tests, but no real push has been sent. Expect to debug it once with a real key and device.
 - **MCP**: checked end to end on a local server with the official Python MCP client: track list, pictures,
-  export, a simulated phone approving and sending copies, then a real aligned MP4. Claude Code connects to it too. The tests cover the old
-  `initialize` handshake and the stateless 2026-07-28 requests. **Not yet tried from claude.ai**. An agent without a shell can look at pictures but can't build the video itself.
+  export, a simulated phone approving and sending copies, then a real aligned MP4. The tests cover the old
+  `initialize` handshake and the stateless 2026-07-28 requests.
+- **Connecting an agent**: Claude Code 2.1.335 signed in to a local server, renewed an expired token on its own, and
+  was disconnected from the app in the simulator. Apple was replaced by a stand-in, because the Services ID doesn't
+  exist yet: **the real Sign in with Apple page and claude.ai have not been
+  tried**. An agent without a shell can look at pictures but can't build the video itself.
 - **AndAgainKit**: 30 tests pass on Linux (Swift 6.4).
 - **iOS app target**: run once in the simulator against a local server: new track, library import, upload,
   playback, video, connecting an agent, and iCloud signed out (the photo waits). On TestFlight since 28 December
