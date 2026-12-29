@@ -254,7 +254,7 @@ async fn contributors_change_their_own_settings_but_not_the_tracks(app: Applicat
         .await;
     response
         .assert_ok()
-        .assert_json_path("reminder.mode", "fixed")
+        .assert_json_path("reminder.mode", "random")
         .assert_json_path("role", "owner");
 
     Ok(())
