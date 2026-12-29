@@ -1,0 +1,16 @@
+import Foundation
+import Testing
+@testable import AndAgainKit
+
+struct AgentPromptTests {
+    @Test func theWebsiteShowsTheSamePrompt() throws {
+        let repository = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardized
+        let page = try String(contentsOf: repository.appending(path: "backend/docs/home.html"), encoding: .utf8)
+        let shown = try #require(page.firstMatch(of: /<p id="prompt">([^<]*)<\/p>/)).1
+            .replacing("{{host}}", with: "https://example.com")
+            .replacing("&amp;", with: "&")
+
+        #expect(AgentPrompt.text(server: URL(string: "https://example.com")!) == shown)
+        #expect(AgentPrompt.text(server: URL(string: "https://example.com/")!) == shown)
+    }
+}
