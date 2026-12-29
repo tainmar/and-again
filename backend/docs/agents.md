@@ -8,11 +8,21 @@ unless they ask.
 
 Streamable HTTP MCP server at `https://<host>/api/mcp`. The person signs in with Apple in their browser
 (OAuth 2.1, found through the server's `401` answer) and chooses what you may do. There is no key or
-password to ask them for. They need an & again account, which starts in the iPhone app. In Claude Code:
+password to ask them for. They need an & again account, which starts in the iPhone app.
 
-```bash
-claude mcp add --transport http and-again https://<host>/api/mcp    # then /mcp to sign in
-```
+If you can't add the server yourself, walk the person through it, one step at a time. Checked in December
+2026; menus move, so trust what they see over this table:
+
+| Assistant | Where the person adds it |
+|---|---|
+| Claude | claude.ai/customize/connectors → Add → Add custom connector. Sign-in method: OAuth. Then Connect. On a Team or Enterprise plan, an owner adds it first |
+| ChatGPT | On the website only: chatgpt.com/plugins → + → Add custom MCP server. Authentication: OAuth. Then install it and pick it with @ in a new chat. OpenAI documents this for Business, Enterprise and Edu; other plans may not have it |
+| Gemini | On the website only: gemini.google.com → Settings → Connected Apps → Add a custom app. Then pick it with @. Google documents this for adults in the US, in English, with a personal account and History on |
+| Claude Code | `claude mcp add --transport http and-again https://<host>/api/mcp`, then `claude mcp login and-again` |
+| Codex | `codex mcp add and-again --url https://<host>/api/mcp`, then `codex mcp login and-again` |
+| Anything else | Look for "MCP", "connectors" or "custom apps" in its settings: a remote (streamable HTTP) server with OAuth, and no client ID or secret |
+
+If the assistant or the person's plan can't add one, say so. Don't act as if you were connected.
 
 | Tool | What it does |
 |---|---|

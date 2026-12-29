@@ -15,6 +15,7 @@ struct TrackDetailView: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var adding: (done: Int, total: Int)?
     @State private var deleting: Photo?
+    @State private var opened: Photo?
 
     private var photos: [Photo] { model.photos[track.id] ?? [] }
 
@@ -25,7 +26,7 @@ struct TrackDetailView: View {
                     HomeHeader { menu }
                     ExportRequestRows()
                 }
-                Today(track: track, photos: photos)
+                Today(track: track, photos: photos, open: open)
                 WeekStrip(days: Week.days(photos, today: model.today(for: track)))
                 Rule()
                 if track.reminder.mode != .off && model.reminderPermission != nil && !model.remindersAreAllowed {
@@ -65,6 +66,7 @@ struct TrackDetailView: View {
         .toolbar { if home == nil { menu } }
         .sheet(isPresented: $editing) { TrackEditorView(track: track) }
         .sheet(isPresented: $sharing) { ShareTrackView(track: track) }
+        .fullScreenCover(item: $opened) { photo in PhotoViewer(photo: photo, in: track, remove: closePhoto) }
         .photosPicker(isPresented: $picking, selection: $picked, maxSelectionCount: 500, matching: .images, photoLibrary: .shared())
         .confirmationDialog("Delete this photo?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { photo in
@@ -86,6 +88,17 @@ struct TrackDetailView: View {
                 adding = nil
             }
         }
+    }
+
+    /// The viewer fades in and out by itself: sliding up from the bottom would hide that it can be pulled down.
+    private func open(_ photo: Photo) { withoutSliding { opened = photo } }
+
+    private func closePhoto() { withoutSliding { opened = nil } }
+
+    private func withoutSliding(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
     }
 
     private var menu: some View {
@@ -128,21 +141,22 @@ struct TrackDetailView: View {
     private var grid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 4), spacing: 3) {
             ForEach(photos.reversed()) { photo in
-                Thumbnail(photo: photo, track: track)
-                    .aspectRatio(3 / 4, contentMode: .fit)
-                    .accessibilityElement()
-                    .accessibilityLabel(photo.takenOn.text)
-                    .contextMenu {
-                        if model.waiting.contains(photo.id) {
-                            Text("Waiting to upload")
-                        }
-                        if let uploader = model.uploaderName(of: photo, in: track) {
-                            Text("Added by \(uploader)")
-                        }
-                        if model.canDelete(photo, in: track) {
-                            Button("Delete", role: .destructive) { deleting = photo }
-                        }
+                Button { open(photo) } label: {
+                    Thumbnail(photo: photo, track: track).aspectRatio(3 / 4, contentMode: .fit)
+                }
+                .buttonStyle(.tile)
+                .accessibilityLabel(photo.takenOn.text)
+                .contextMenu {
+                    if model.waiting.contains(photo.id) {
+                        Text("Waiting to upload")
                     }
+                    if let uploader = model.uploaderName(of: photo, in: track) {
+                        Text("Added by \(uploader)")
+                    }
+                    if model.canDelete(photo, in: track) {
+                        Button("Delete", role: .destructive) { deleting = photo }
+                    }
+                }
             }
         }
     }
@@ -152,6 +166,7 @@ struct TrackDetailView: View {
 private struct Today: View {
     let track: Track
     let photos: [Photo]
+    let open: (Photo) -> Void
     @Environment(AppModel.self) private var model
 
     private var today: Photo? { photos.last.flatMap { $0.takenOn == model.today(for: track) ? $0 : nil } }
@@ -160,8 +175,8 @@ private struct Today: View {
         HStack(spacing: 0) {
             Group {
                 if let today {
-                    Thumbnail(photo: today, track: track, isLarge: true)
-                        .accessibilityElement()
+                    Button { open(today) } label: { Thumbnail(photo: today, track: track, isLarge: true) }
+                        .buttonStyle(.tile)
                         .accessibilityLabel("Today’s photo")
                 } else {
                     lens
@@ -228,8 +243,8 @@ private struct Today: View {
             .buttonStyle(.tile)
             .accessibilityLabel("Take another")
         } else if let last = photos.last {
-            Thumbnail(photo: last, track: track)
-                .accessibilityElement()
+            Button { open(last) } label: { Thumbnail(photo: last, track: track) }
+                .buttonStyle(.tile)
                 .accessibilityLabel("Last photo, \(last.takenOn.text)")
         } else {
             Color.coal.overlay { Mark().padding(24) }

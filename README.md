@@ -19,6 +19,7 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 | Pixels | Per track: **iCloud** (user's private CloudKit DB), **& again Cloud** (S3-compatible bucket), or **Google Drive** (`drive.file` scope, REST + PKCE, no SDK; hidden until it is configured) | Only & again Cloud puts images on our servers |
 | Copies in Apple Photos | Optional, per track and per phone, off by default: each photo taken with the camera is also added to an album | An extra to browse and manage. The app never reads it back, so deleting it there loses nothing |
 | Playback copies | On-device cache (1440 px JPEGs) | Playing 3,000 frames straight from PhotoKit/CloudKit/Drive would stall |
+| Looking at a photo | A tap opens it full screen: pinch or double tap to zoom, swipe sideways for the others, swipe down to close. The playback copy shows at once, then the original replaces it | Only the original of the photo on screen is loaded, at 4096 px at most, so memory stays low |
 | First run | Three posters, the first photo, why reminders, and only then Sign in with Apple. No form: the photo makes the track ("Me" for a selfie, "My pet" for a cat or dog), with a random reminder and iCloud storage. With one track, its screen is the home screen; a second one is offered after three days of photos | The track and its photo wait on the phone (`Milestones`, `Outbox`) until there is an account, so closing the app halfway loses nothing |
 | Look | Bauhaus: taking is the blue circle, a photo the red square, playing the yellow triangle, everywhere. Futura, square corners. All of it in `ios/AndAgain/Design` | Kandinsky's shapes and colours, for an app that does three things |
 | Reminders | Local notifications, planned on device by `ReminderPlanner`; per person on shared tracks (a new member starts from the owner's) | No push server. Random between 9:00 and 20:00 unless changed (another window, a fixed time, some weekdays). iOS asks its question once, so it comes after the app has explained reminders. Tapping one opens the camera; random times are derived from a hash of (track, day), so they don't reshuffle on every launch. Today's reminder is cancelled once that day has at least one photo |
@@ -88,7 +89,7 @@ GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no to
 ### Deploying to Railway
 
 Live in Amsterdam since 28 December 2026: project `and-again`, with the service `api`, Postgres and the bucket
-`photos`. Still missing there: `APPLE_WEB_CLIENT_ID` (step 3), the push key (5), backups (7), the bucket rule (8) and
+`photos`. Still missing there: the push key (step 5), backups (7), the bucket rule (8) and
 error reports (9).
 
 1. New service from this repo, **root directory `/backend`** and the settings in `railway.toml`,
@@ -198,11 +199,12 @@ iPhone 17 Pro and in dark on an iPhone SE, and keeps the pictures as the `screen
 - **MCP**: checked end to end on a local server with the official Python MCP client: track list, pictures,
   export, a simulated phone approving and sending copies, then a real aligned MP4. The tests cover the old
   `initialize` handshake and the stateless 2026-07-28 requests.
-- **Connecting an agent**: Claude Code 2.1.335 signed in to a local server, renewed an expired token on its own, and
-  was disconnected from the app in the simulator. Apple was replaced by a stand-in, because the Services ID doesn't
-  exist yet: **the real Sign in with Apple page and claude.ai have not been
-  tried**. An agent without a shell can look at pictures but can't build the video itself.
-- **AndAgainKit**: 30 tests pass on Linux (Swift 6.4).
+- **Connecting an agent**: Claude Code 2.1.335 signed in to the live server through the real Sign in with Apple page
+  and listed tracks. Against a local server it also renewed an expired token on its own, and was disconnected from
+  the app in the simulator. The live server accepts ChatGPT's and Gemini's way of identifying themselves, up to Apple's page, but
+  **nobody has connected claude.ai, ChatGPT or Gemini yet**. An agent without a shell can look at pictures but can't
+  build the video itself. The app and the website show the same prompt to paste; a test in AndAgainKit compares them.
+- **AndAgainKit**: 31 tests pass on Linux (Swift 6.4).
 - **iOS app target**: run once in the simulator against a local server: new track, library import, upload,
   playback, video, connecting an agent, and iCloud signed out (the photo waits). On TestFlight since 28 December
   2026, where an iPhone 17 Pro signs in and takes photos. Saving to iCloud, Drive and push aren't confirmed on a

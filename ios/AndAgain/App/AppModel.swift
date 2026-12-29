@@ -753,15 +753,35 @@ final class AppModel {
     /// when it just can't be reached right now, so being offline never makes a photo look lost.
     private func loadFrame(_ photo: Photo, in track: Track) async throws -> UIImage? {
         if let cached = await LocalCache.shared.image(photo: photo.id, track: track.id) { return cached }
+        guard let original = try await stored(photo, in: track) else { return nil }
+        try await LocalCache.shared.store(original, photo: photo.id, track: track.id)
+        return await LocalCache.shared.image(photo: photo.id, track: track.id)
+    }
+
+    /// The photo as it was taken, to look at up close. Nil and errors as for `loadFrame`.
+    func original(for photo: Photo, in track: Track) async throws -> UIImage? {
+        if waiting.contains(photo.id), let unsent = try? await outbox.jpeg(for: photo.id) {
+            return await LocalCache.decode(unsent)
+        }
+        do {
+            return await LocalCache.decode(try await stored(photo, in: track))
+        } catch PhotoStoreError.unreachable where track.storage == .andAgainCloud {
+            // The link to it lasts half an hour, and a sync brings a new one...
+            await sync()
+            guard let renewed = photos[track.id]?.first(where: { $0.id == photo.id }), renewed.downloadUrl != photo.downloadUrl
+            else { throw PhotoStoreError.unreachable("& again Cloud") }
+            return await LocalCache.decode(try await stored(renewed, in: track))
+        }
+    }
+
+    private func stored(_ photo: Photo, in track: Track) async throws -> Data? {
         let reference = track.storage == .andAgainCloud ? photo.downloadUrl?.absoluteString : photo.deviceRef
         guard let reference else { return nil }
         do {
-            let original = try await track.storage.store.load(reference)
-            try await LocalCache.shared.store(original, photo: photo.id, track: track.id)
+            return try await track.storage.store.load(reference)
         } catch PhotoStoreError.notFound {
             return nil
         }
-        return await LocalCache.shared.image(photo: photo.id, track: track.id)
     }
 
     private func replace(_ photo: Photo) {

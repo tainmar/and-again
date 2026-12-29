@@ -106,6 +106,50 @@ final class ScreensTests: XCTestCase {
         open("Settings")
         XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 10))
         keep("16 settings")
+        app.buttons["Connect an AI agent"].tap()
+        XCTAssert(app.buttons["Copy the prompt"].waitForExistence(timeout: 10))
+        keep("17 connect an agent")
+    }
+
+    /// A tap opens a photo, and a long press still offers to delete it.
+    func testPhotoFullScreen() {
+        signIn(as: "one")
+        XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 20))
+        let calendar = Calendar.current
+        func daysAgo(_ days: Int) -> String {
+            calendar.date(byAdding: .day, value: -days, to: Date())!.formatted(date: .abbreviated, time: .omitted)
+        }
+        let photo = app.buttons[daysAgo(5)]
+        scroll(to: photo)
+        photo.tap()
+        let close = app.buttons["Close"]
+        XCTAssert(close.waitForExistence(timeout: 10))
+        XCTAssert(app.images[daysAgo(5)].waitForExistence(timeout: 10))
+        keep("17 photo")
+
+        app.swipeLeft()
+        XCTAssert(app.images[daysAgo(6)].waitForExistence(timeout: 5), "no older photo after a swipe left")
+        app.swipeRight()
+        XCTAssert(app.images[daysAgo(5)].waitForExistence(timeout: 5), "no way back after a swipe right")
+
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.doubleTap()
+        keep("18 photo, zoomed in")
+        app.swipeDown()
+        XCTAssert(close.exists, "a swipe moves a zoomed photo around, and doesn't close it")
+        middle.doubleTap()
+        Thread.sleep(forTimeInterval: 1)
+
+        middle.tap()
+        XCTAssert(close.waitForNonExistence(timeout: 5), "a tap didn't hide the bar")
+        middle.tap()
+        XCTAssert(close.waitForExistence(timeout: 5))
+        app.swipeDown()
+        XCTAssert(close.waitForNonExistence(timeout: 5), "a swipe down didn't close the photo")
+        XCTAssert(photo.isHittable)
+
+        photo.press(forDuration: 1)
+        XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 5))
     }
 
     /// The copies are off until someone asks for them. The app says so when one fails.

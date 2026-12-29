@@ -23,7 +23,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Connect an AI agent") { ConnectionsView() }
                 } footer: {
-                    Text("Claude can look at your photos, make videos from them, or add old ones.")
+                    Text("It can look at your photos, make videos from them, or add old ones.")
                 }
                 Section {
                     Button("Sign out") {
@@ -57,29 +57,17 @@ struct ConnectionsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var connections: [Connection] = []
 
-    private var address: String { Config.apiURL.appending(path: "api/mcp").absoluteString }
+    private let prompt = AgentPrompt.text(server: Config.apiURL)
 
     var body: some View {
         List {
             Section {
-                LabeledContent("1. On claude.ai, open Customize › Connectors and add a custom connector.") {
-                    CopyButton("Copy address", text: address)
-                }
-                Text("2. Sign in with the Apple Account you use here, and choose Connect.")
-                Text("3. Ask: “Make a video of my track”.")
+                CopyButton("Copy the prompt", text: prompt)
+                Text(verbatim: prompt).font(.callout).textSelection(.enabled)
             } header: {
-                Text("Connect Claude")
+                Text("Paste this into your AI assistant")
             } footer: {
-                Text("It can look at your photos and add new ones, never delete. Photos that aren't on & again's servers are sent only after you say yes on this phone.")
-            }
-            Section {
-                LabeledContent("Run this on your computer, then type /mcp in Claude Code to sign in.") {
-                    CopyButton("Copy command", text: "claude mcp add --transport http and-again \(address)")
-                }
-            } header: {
-                Text("Connect Claude Code")
-            } footer: {
-                Text("It can also add old photos from your files, and build videos.")
+                Text("Works with any assistant that can connect to a remote MCP server. Many only let you add one on their website, on a computer.\n\nIt can look at your photos and add new ones, never delete. Photos that aren't on & again's servers are sent only after you say yes on this phone.")
             }
 
             if !connections.isEmpty {
