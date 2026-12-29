@@ -35,7 +35,8 @@ struct HomeView: View {
         }
         .sheet(item: $model.pendingInvite) { code in JoinView(code: code) }
         .sheet(item: $model.reviewedRequest) { request in ExportRequestView(requestID: request.id) }
-        .fullScreenCover(item: $model.camera) { track in CaptureView(track: track) }
+        .fullScreenCover(item: $model.camera, onDismiss: { model.cameraChoice = nil }) { track in CaptureView(track: track) }
+        .sheet(item: $model.unsorted) { photo in UnsortedPhotoView(photo: photo) }
         .fullScreenCover(isPresented: $takingFirst) {
             CaptureView(track: Track(name: "")) { photo, isSelfie in
                 takingFirst = false

@@ -5,7 +5,7 @@ import SwiftUI
 /// Camera with the track's guides and an onion skin of the most recent frame, so today's photo
 /// lines up with yesterday's before alignment even has to fix it.
 struct CaptureView: View {
-    let track: Track
+    private let opened: Track
     /// The first photo is taken before there is a track to put it in, so it goes here instead: with nil
     /// for "later", and whether it is a selfie.
     var onFirstPhoto: (@MainActor (UIImage?, Bool) async -> Void)?
@@ -19,10 +19,26 @@ struct CaptureView: View {
     @State private var captured: UIImage?
     @State private var isSaving = false
 
+    init(track: Track, onFirstPhoto: (@MainActor (UIImage?, Bool) async -> Void)? = nil) {
+        opened = track
+        self.onFirstPhoto = onFirstPhoto
+    }
+
     private var isFirst: Bool { onFirstPhoto != nil }
+    /// Whoever comes from outside the app may have meant another track, so it can change here.
+    private var track: Track {
+        let wanted = model.cameraChoice ?? opened
+        return model.tracks.first { $0.id == wanted.id } ?? wanted
+    }
+    private var tracks: [CameraTrack] { isFirst ? [] : model.cameraTracks }
 
     var body: some View {
         VStack(spacing: 0) {
+            if tracks.count > 1 {
+                TrackChips(tracks: tracks, selected: track.id) { model.chooseCamera(for: $0.id) }
+                    .disabled(isSaving)
+                    .padding(.vertical, 12)
+            }
             Spacer(minLength: 0)
             ZStack {
                 if camera.accessDenied {
@@ -69,11 +85,12 @@ struct CaptureView: View {
         .background(Color.coal)
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
-        .task {
-            await camera.start()
-            if let last = model.photos[track.id]?.last {
-                ghost = await model.frame(for: last, in: track)
-            }
+        .task { await camera.start() }
+        // Again for another track, and once the photos are there: the camera can open before them.
+        .task(id: [model.photos[track.id]?.last?.id.uuidString, track.storage.rawValue]) {
+            ghost = nil
+            guard let last = model.photos[track.id]?.last, let frame = await model.frame(for: last, in: track) else { return }
+            if !Task.isCancelled { ghost = frame }
         }
         .onDisappear { camera.stop() }
     }
@@ -146,11 +163,7 @@ struct CaptureView: View {
     }
 
     private func takePhoto() async -> UIImage? {
-        #if targetEnvironment(simulator)
-        PaperFace.photo(Int.random(in: 0..<PaperFace.count))
-        #else
-        await camera.capture()
-        #endif
+        await camera.capture().flatMap(UIImage.init(data:))
     }
 
     private func close() {

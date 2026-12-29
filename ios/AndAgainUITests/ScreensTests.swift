@@ -104,7 +104,7 @@ final class ScreensTests: XCTestCase {
         keep("15 customize")
         app.buttons["Cancel"].tap()
         open("Settings")
-        XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 10))
+        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         keep("16 settings")
         app.buttons["Connect an AI agent"].tap()
         XCTAssert(app.buttons["Copy the prompt"].waitForExistence(timeout: 10))
@@ -214,6 +214,82 @@ final class ScreensTests: XCTestCase {
         app.buttons["New track"].tap()
         XCTAssert(app.textFields["Name"].waitForExistence(timeout: 10))
         keep("23 new track")
+    }
+
+    /// A long press on the app's icon offers each track by name, whether the app is running or not.
+    func testShortcutsOnTheIcon() {
+        signIn(as: "several")
+        XCTAssert(app.staticTexts["Luna"].waitForExistence(timeout: 20))
+        openShortcuts()
+        keep("50 shortcuts on the icon")
+        shortcut("Rex").tap()
+        waitForCamera()
+        XCTAssert(app.buttons["Rex"].isSelected)
+        keep("51 camera from a shortcut")
+        app.buttons["Me"].tap()
+        XCTAssert(app.buttons["Me"].isSelected)
+        app.buttons["Close"].tap()
+
+        // With something else open...
+        app.buttons["Settings"].tap()
+        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        openShortcuts()
+        shortcut("Luna").tap()
+        waitForCamera()
+        XCTAssert(app.buttons["Luna"].isSelected)
+        app.buttons["Close"].tap()
+
+        // The icon starts the app without the account the tests pass on, so that is as far as a cold start gets here.
+    }
+
+    /// The locked camera, shown in the app because the simulator has no lock. Its photos must end up in their tracks.
+    func testLockedCamera() throws {
+        signIn(as: "several")
+        XCTAssert(app.staticTexts["Luna"].waitForExistence(timeout: 20))
+        let before = try XCTUnwrap(photos(of: "Luna"))
+        app.terminate()
+
+        app.launchArguments = ["-locked-camera"]
+        app.launch()
+        waitForCamera()
+        XCTAssert(app.buttons["Luna"].waitForExistence(timeout: 10), "the locked camera doesn't know the tracks")
+        app.buttons["Luna"].tap()
+        keep("52 locked camera")
+        app.buttons["Take photo"].tap()
+        XCTAssert(app.buttons["Take another"].waitForExistence(timeout: 10))
+        keep("53 locked camera, photo saved")
+        // Closed without another tap, as when someone locks the phone.
+        app.terminate()
+
+        app.launchArguments = []
+        app.launch()
+        let start = Date()
+        while photos(of: "Luna") != before + 1, Date().timeIntervalSince(start) < 30 { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertEqual(photos(of: "Luna"), before + 1, "the photo isn't in Luna's track")
+        keep("54 photo from the Lock Screen in its track")
+    }
+
+    /// From its row in the list; nil until that is there.
+    private func photos(of track: String) -> Int? {
+        let row = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\Q\(track)\\E, [0-9]+ photos?.*")).firstMatch
+        guard row.exists else { return nil }
+        return Int(row.label.components(separatedBy: ", ")[1].prefix { $0.isNumber })
+    }
+
+    private func openShortcuts() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIDevice.shared.press(.home)
+        let icon = springboard.icons["& again"].firstMatch
+        XCTAssert(icon.waitForExistence(timeout: 10))
+        for _ in 0..<5 where !icon.isHittable { springboard.swipeLeft() }
+        icon.press(forDuration: 1.5)
+    }
+
+    private func shortcut(_ name: String) -> XCUIElement {
+        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssert(button.waitForExistence(timeout: 10), "no shortcut for \(name)")
+        return button
     }
 
     private func signIn(as account: String) {
