@@ -53,8 +53,11 @@ curl -fsSo part.zip "$ZIP_URL" && python3 -m zipfile -e part.zip and-again    # 
   picture that was deleted, or that the phone could not find. A track on & again Cloud gives the
   originals, any other track 1440-pixel copies.
 - `photos.json` lists them in the same order: `frames`, each with `file`, `taken_on`, `captured_at`, `note`
-  and `alignment` (eye positions as fractions of the upright picture), plus the track's `guides`.
-- `make-video.py` makes an MP4 with the face held in place, as in the app. It needs ffmpeg and Pillow:
+  and `alignment` (eye positions as fractions of the upright picture), plus the track's `guides` (the lines
+  shown on the camera).
+- `make-video.py` makes an MP4 with the face held in place, as in the app. The video has the photos' own
+  shape and shows them whole; `--size 1080x1920` fills a phone's screen instead, which cuts their sides. It
+  needs ffmpeg and Pillow:
 
 ```bash
 python3 and-again/make-video.py -o timelapse.mp4 --fps 12 --dates --music song.mp3

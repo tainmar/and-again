@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Turn an "& again" export into a timelapse video, with every face held in the same place.
 
+The video has the shape of the photos and shows them whole. With --size, another shape is filled
+instead, which cuts them.
+
     python3 make-video.py -o timelapse.mp4 --fps 12 --dates --music song.mp3
 
 Works on the folder it was unpacked into, next to photos.json. An export in several zips must be
@@ -30,6 +33,9 @@ try:
     pillow_heif.register_heif_opener()
 except ImportError:
     pillow_heif = None
+
+# Enough pictures to choose the framing from.
+SAMPLE = 60
 
 
 def main():
@@ -65,10 +71,10 @@ def parse_options():
     parser.add_argument("folder", nargs="?", default=here, help="the unpacked export (default: where this script is)")
     parser.add_argument("-o", "--output", default="timelapse.mp4")
     parser.add_argument("--fps", type=float, default=12, help="pictures per second (default 12)")
-    parser.add_argument("--size", type=size, default=(1080, 1440), help="WIDTHxHEIGHT (default 1080x1440)")
+    parser.add_argument("--size", type=size, help="WIDTHxHEIGHT, for example 1080x1920 (default: the photos' own shape)")
     parser.add_argument("--dates", action="store_true", help="show each picture's date")
     parser.add_argument("--music", help="an audio file, looped to the length of the video")
-    parser.add_argument("--no-align", action="store_true", help="don't move faces, only fill the frame")
+    parser.add_argument("--no-align", action="store_true", help="don't move faces")
     options = parser.parse_args()
     if not 0 < options.fps <= 60:
         parser.error("--fps must be between 0 and 60")
@@ -89,7 +95,8 @@ def size(text):
 
 
 def write_video(export, options):
-    width, height = options.size
+    framing = choose_framing(export, options)
+    width, height = framing["size"]
     command = ["ffmpeg", "-y", "-loglevel", "error"]
     command += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-r", str(options.fps), "-i", "-"]
     if options.music:
@@ -102,7 +109,7 @@ def write_video(export, options):
 
     written, skipped = 0, []
     try:
-        for frame, picture in in_order(export, options):
+        for frame, picture in in_order(export, options, framing):
             if isinstance(picture, Exception):
                 skipped.append(f"{frame['taken_on']}: {explain(frame, picture)}")
                 continue
@@ -118,7 +125,7 @@ def write_video(export, options):
     return written, skipped
 
 
-def in_order(export, options):
+def in_order(export, options, framing):
     """Draws several pictures at once, but yields them in playback order."""
     workers = min(8, (os.cpu_count() or 2) * 2)
     remaining = iter(export["frames"])
@@ -129,17 +136,18 @@ def in_order(export, options):
                 frame = next(remaining, None)
                 if frame is None:
                     break
-                window.append((frame, pool.submit(draw, frame, export["track"], options)))
+                window.append((frame, pool.submit(draw, frame, framing, options)))
             if not window:
                 return
             frame, job = window.popleft()
             yield frame, job.exception() or job.result()
 
 
-def draw(frame, track, options):
+def draw(frame, framing, options):
     picture = Image.open(os.path.join(options.folder, frame["file"]))
     picture = ImageOps.exif_transpose(picture).convert("RGB")
-    a, b, tx, ty = placement(frame.get("alignment"), track, picture.size, options)
+    a, b, tx, ty = placement(None if options.no_align else frame.get("alignment"), framing, picture.size)
+    canvas = backdrop(picture, framing["size"])
 
     # Shrink by a whole factor first: resampling alone would shimmer from frame to frame.
     factor = max(1, int(1 / math.hypot(a, b)))
@@ -151,32 +159,93 @@ def draw(frame, track, options):
     # Pillow wants the way back, from the video to the picture.
     scale = a * a + b * b
     back = (a / scale, b / scale, -(a * tx + b * ty) / scale, -b / scale, a / scale, (b * tx - a * ty) / scale)
-    canvas = picture.transform(options.size, Image.Transform.AFFINE, back, Image.Resampling.BICUBIC)
+    picture = picture.convert("RGBA").transform(framing["size"], Image.Transform.AFFINE, back, Image.Resampling.BICUBIC)
+    canvas.paste(picture, mask=picture.getchannel("A"))
     if options.dates:
         caption(canvas, date.fromisoformat(frame["taken_on"]))
     return canvas.tobytes()
 
 
-def placement(alignment, track, picture, options):
-    """Where the picture goes: x' = a·x − b·y + tx, y' = b·x + a·y + ty.
+def backdrop(picture, size):
+    """Where the picture doesn't reach, its own colours, blurred: a black edge would jump from day to day."""
+    small = ImageOps.fit(picture, (24, max(1, round(24 * size[1] / size[0]))), Image.Resampling.BOX)
+    return small.resize(size, Image.Resampling.BICUBIC)
 
-    The same maths as the app (AlignmentMath.swift): the eyes land on the track's guides, level,
-    and spaced like the guides' eye-to-mouth distance. Without a usable face, fill the frame.
+
+def choose_framing(export, options):
+    """The size of the video, and where the eyes go in it, chosen from the pictures themselves.
+
+    The same rules as the app (Framing.swift); change them together.
     """
-    width, height = options.size
-    if alignment and is_plausible(alignment) and not options.no_align:
-        guides = track["guides"]
+    frames = export["frames"]
+    if len(frames) > SAMPLE:
+        frames = [frames[index * len(frames) // SAMPLE] for index in range(SAMPLE)]
+    shapes, reaches = [], []  # Of the pictures with a face, `reaches` has the shape and the reach.
+    for frame in frames:
+        try:
+            with Image.open(os.path.join(options.folder, frame["file"])) as picture:
+                width, height = picture.size
+                if picture.getexif().get(0x0112, 1) >= 5:  # Stored lying on its side.
+                    width, height = height, width
+        except Exception:  # Reported when its turn comes to be drawn.
+            continue
+        shapes.append(width / height)
+        alignment = frame.get("alignment")
+        if alignment and is_plausible(alignment):
+            # How far the picture reaches around the middle of the eyes, in eye distances.
+            left, right = alignment["left_eye"], alignment["right_eye"]
+            distance = math.hypot((right["x"] - left["x"]) * width, (right["y"] - left["y"]) * height)
+            x, y = (left["x"] + right["x"]) / 2, (left["y"] + right["y"]) / 2
+            sides = [side / distance for side in (x * width, (1 - x) * width, y * height, (1 - y) * height)]
+            reaches.append((width / height, sides))
+
+    own = min(max(value_at(0.5, shapes) if shapes else 0.75, 9 / 16), 16 / 9)
+    if options.size:
+        size = options.size
+    else:
+        size = (1080, round(540 / own) * 2) if own < 1 else (round(540 * own) * 2, 1080)
+    fills = not is_close(size[0] / size[1], own)
+    # A picture of another shape can't be whole next to the others at the same face size: it doesn't count.
+    reaches = [sides for shape, sides in reaches if is_close(shape, own)] or [sides for _, sides in reaches]
+    framing = {"size": size, "fills": fills, "eyes": None}
+    if reaches:
+        usual = [value_at(0.5, side) for side in zip(*reaches)]
+        # Wide enough to show 9 pictures in 10 whole, but not for a few unusual ones to make the rest small.
+        wide = [min(value_at(0.9, side), usual[index] * 1.25) for index, side in enumerate(zip(*reaches))]
+        left, right, top, bottom = usual if fills else wide
+        width, height = left + right, top + bottom
+        spacing = (max if fills else min)(size[0] / width, size[1] / height)
+        if fills:
+            x, y = left / width * size[0], top / height * size[1]
+        else:
+            x, y = (size[0] + (left - right) * spacing) / 2, (size[1] + (top - bottom) * spacing) / 2
+        framing["eyes"] = (x, y, spacing)
+    return framing
+
+
+def is_close(a, b):
+    """Whether two shapes are the same, give or take the rounding of pixels."""
+    return abs(a / b - 1) <= 0.02
+
+
+def value_at(share, values):
+    """The smallest value that at least this share of them doesn't exceed."""
+    return sorted(values)[max(math.ceil(share * len(values)) - 1, 0)]
+
+
+def placement(alignment, framing, picture):
+    """Where the picture goes: x' = a·x − b·y + tx, y' = b·x + a·y + ty."""
+    width, height = framing["size"]
+    if framing["eyes"] and alignment and is_plausible(alignment):
+        eyes_x, eyes_y, spacing = framing["eyes"]
         left, right = alignment["left_eye"], alignment["right_eye"]
         x, y = left["x"] * picture[0], left["y"] * picture[1]
         dx, dy = right["x"] * picture[0] - x, right["y"] * picture[1] - y
-        ratio = 0.8 if track["subject"] == "pet" else 1.0
-        spacing = (guides["mouth_y"] - guides["eyes_y"]) * height * ratio
         a = spacing * dx / (dx * dx + dy * dy)
         b = -spacing * dy / (dx * dx + dy * dy)
-        target_x, target_y = guides["center_x"] * width - spacing / 2, guides["eyes_y"] * height
-        return a, b, target_x - (a * x - b * y), target_y - (b * x + a * y)
+        return a, b, eyes_x - spacing / 2 - (a * x - b * y), eyes_y - (b * x + a * y)
 
-    scale = max(width / picture[0], height / picture[1])
+    scale = (max if framing["fills"] else min)(width / picture[0], height / picture[1])
     return scale, 0.0, (width - picture[0] * scale) / 2, (height - picture[1] * scale) / 2
 
 

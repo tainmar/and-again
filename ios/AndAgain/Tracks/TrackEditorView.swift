@@ -63,7 +63,7 @@ struct TrackEditorView: View {
                     } header: {
                         Text("Line up faces")
                     } footer: {
-                        Text("Drag the lines to where the eyes and mouth usually are. Every photo is lined up with them in the video.")
+                        Text("Drag the lines to where the eyes and mouth usually are. The camera shows them, to take every photo the same way.")
                     }
                 }
 

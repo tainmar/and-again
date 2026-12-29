@@ -89,6 +89,9 @@ final class ScreensTests: XCTestCase {
         app.buttons["Play"].firstMatch.tap()
         XCTAssert(app.buttons["Make a video"].waitForExistence(timeout: 10))
         keep("13 player")
+        XCTAssert(app.buttons["Make a video"].wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        app.buttons["Make a video"].tap()
+        XCTAssert(app.buttons["Share video"].waitForExistence(timeout: 60))
         goBack()
 
         app.buttons["Take today’s photo"].tap()

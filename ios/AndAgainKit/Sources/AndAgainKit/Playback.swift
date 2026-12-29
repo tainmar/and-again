@@ -28,6 +28,12 @@ public enum Playback {
         }
     }
 
+    /// At most `count` of them, spread evenly from the first on.
+    public static func sample<Element>(_ elements: [Element], count: Int) -> [Element] {
+        guard elements.count > count else { return elements }
+        return (0..<count).map { elements[$0 * elements.count / count] }
+    }
+
     public static func dayCount(_ photos: [Photo]) -> Int {
         Set(photos.map(\.takenOn)).count
     }
