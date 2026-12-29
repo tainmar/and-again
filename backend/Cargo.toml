@@ -17,7 +17,7 @@ base64 = "0.22"
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto", "use_pem"] }
-mimalloc = "0.1"
+mimalloc = "3.7"
 # Not used directly: enables HTTP/2 on the reqwest bundled with Laravel, which APNs requires.
 reqwest = { version = "0.13", default-features = false, features = ["http2"] }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
