@@ -1,4 +1,5 @@
 import AndAgainKit
+import Photos
 import SwiftUI
 
 struct TrackEditorView: View {
@@ -9,6 +10,8 @@ struct TrackEditorView: View {
     @State private var isSaving = false
     @State private var latest: UIImage?
     @State private var isCustomizing = false
+    @State private var copiesToAlbum = false
+    @State private var hasLimitedAccess = false
 
     private var saved: Track? { model.tracks.first { $0.id == track.id } }
     private var isNew: Bool { saved == nil }
@@ -78,13 +81,17 @@ struct TrackEditorView: View {
                     Button("Save") {
                         isSaving = true
                         Task {
-                            if await model.save(track) { dismiss() }
+                            if await model.save(track) {
+                                model.setAlbumCopies(copiesToAlbum, for: track)
+                                dismiss()
+                            }
                             isSaving = false
                         }
                     }
                     .disabled(isSaving || (track.isOwner && track.name.trimmingCharacters(in: .whitespaces).isEmpty))
                 }
             }
+            .onAppear { copiesToAlbum = model.copiesToAlbum(track) }
             .task {
                 if let last = model.photos[track.id]?.last { latest = await model.frame(for: last, in: track) }
             }
@@ -136,7 +143,9 @@ struct TrackEditorView: View {
             Section {
                 Picker("Keep photos in", selection: $track.storage) {
                     Text("iCloud").tag(StorageKind.icloud)
-                    Text("Apple Photos").tag(StorageKind.photos)
+                    if saved?.storage == .photos {
+                        Text("Apple Photos").tag(StorageKind.photos)
+                    }
                     if Config.googleClientID != nil || track.storage == .googleDrive {
                         Text("Google Drive").tag(StorageKind.googleDrive)
                     }
@@ -147,16 +156,41 @@ struct TrackEditorView: View {
                 Text(storageFooter)
             }
         }
+
+        if track.storage != .photos {
+            Section {
+                Toggle("Also save to Apple Photos", isOn: Binding(get: { copiesToAlbum }, set: setCopiesToAlbum))
+            } footer: {
+                Text(hasLimitedAccess
+                     ? "Photos you take on this iPhone also go to your library. For an album, allow access to all photos in the Settings app."
+                     : "Photos you take on this iPhone also go to an album named after the track. Deleting them there changes nothing here.")
+            }
+        }
+    }
+
+    /// iOS asks for access here, when the reason is on screen, and not at the next photo.
+    private func setCopiesToAlbum(_ isOn: Bool) {
+        copiesToAlbum = isOn
+        guard isOn else { return }
+        Task {
+            do {
+                hasLimitedAccess = try await PhotosLibraryStore().authorize() == .limited
+            } catch {
+                copiesToAlbum = false
+                model.lastError = "Allow access to all your photos in the Settings app, then try again."
+            }
+        }
     }
 
     private var storageFooter: String {
         if track.isShared { return "Shared tracks stay on & again's servers." }
         let place = switch track.storage {
         case .icloud: "In your private iCloud. They follow you to a new iPhone."
-        case .photos: "In an album in Photos. & again can't find them again on a new iPhone."
+        case .photos: "In an album in Apple Photos, where a new iPhone can't find them again."
         case .googleDrive: "In an & again folder in your Drive."
         case .andAgainCloud: "On & again's servers. Needed to share with family."
         }
+        if isStorageFixed && track.storage == .photos { return "\(place) You can move them to iCloud from the track's screen." }
         return isStorageFixed ? "\(place) This can't change once the track has photos, unless you share it." : place
     }
 }

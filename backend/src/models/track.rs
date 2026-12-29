@@ -179,6 +179,8 @@ impl TrackFactory {
         create!(Track {
             user: User::factory(),
             name: fake.first_name(),
+            // Any storage that isn't on the server...
+            storage: Storage::Photos,
             guides: Guides::default(),
         })
     }

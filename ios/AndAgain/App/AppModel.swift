@@ -37,6 +37,7 @@ final class AppModel {
     let api: APIClient
     private let outbox = Outbox()
     private var delivering: Set<UUID> = []
+    private var movingToICloud: Set<UUID> = []
     private var announcedRequests: Set<UUID> = []
     private var cameraAfterSync: UUID?
 
@@ -397,15 +398,102 @@ final class AppModel {
         return missing
     }
 
+    /// For tracks from when Apple Photos was a storage of its own. The photos are copied, so the album keeps
+    /// them, and the track changes over only once iCloud has every one. Running it again resumes. Returns how
+    /// many photos aren't on this device; unless that is zero, the track stays where it is.
+    func moveToICloud(_ track: Track, progress: (Int, Int) -> Void) async -> Int {
+        guard movingToICloud.insert(track.id).inserted else { return 0 }
+        var missing = 0
+        await run {
+            // Nothing may still be on its way to the old storage...
+            while isSyncing || !delivering.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+            isSyncing = true
+            defer { isSyncing = false }
+            try await ScreenAwake.during { missing = try await copyToICloud(track, progress: progress) }
+        }
+        movingToICloud.remove(track.id)
+        await sync()
+        return missing
+    }
+
+    private func copyToICloud(_ track: Track, progress: (Int, Int) -> Void) async throws -> Int {
+        // Imports in the inbox go to the new storage by themselves...
+        let stored = try await api.allPhotos(in: track.id).filter { !$0.hasBlob }
+        let store = ICloudStore()
+        var places = try await store.places(of: stored.map(\.id))
+        var missing = 0
+        for (index, photo) in stored.enumerated() where places[photo.id] == nil {
+            progress(index, stored.count)
+            if let original = try await original(of: photo, in: track) {
+                places[photo.id] = try await store
+                    .save(original, photo: photo.id, track: track, day: photo.takenOn, capturedAt: photo.capturedAt)
+            } else {
+                missing += 1
+            }
+        }
+        guard missing == 0 else { return missing }
+
+        // Photos that wait to upload may already be in Apple Photos: they have to be saved in iCloud instead...
+        for var pending in await outbox.all() where pending.track == track.id && pending.deviceRef != nil {
+            pending.deviceRef = nil
+            try await outbox.update(pending)
+        }
+        try await api.moveTrack(track.id, to: .icloud, places: places)
+
+        if let index = tracks.firstIndex(where: { $0.id == track.id }) { tracks[index].storage = .icloud }
+        photos[track.id] = photos[track.id]?.map { photo in
+            var moved = photo
+            moved.deviceRef = places[photo.id]
+            return moved
+        }
+        // They were in an album until now, and people may count on that...
+        setAlbumCopies(true, for: track)
+        return 0
+    }
+
+    private func fullSizeJPEG(of photo: Photo, in track: Track) async throws -> Data? {
+        try await original(of: photo, in: track).flatMap(UIImage.init(data:))?.jpegData(compressionQuality: 0.9)
+    }
+
     /// The smaller playback copy stands in only for an original that is gone for good. Any other
     /// failure throws: a network hiccup must not swap an original for a reduced copy.
-    private func fullSizeJPEG(of photo: Photo, in track: Track) async throws -> Data? {
-        var image: UIImage?
+    private func original(of photo: Photo, in track: Track) async throws -> Data? {
         if let reference = photo.deviceRef {
-            do { image = UIImage(data: try await track.storage.store.load(reference)) } catch PhotoStoreError.notFound {}
+            do {
+                let data = try await track.storage.store.load(reference)
+                if UIImage(data: data) != nil { return data }
+            } catch PhotoStoreError.notFound {}
         }
-        if image == nil { image = await LocalCache.shared.image(photo: photo.id, track: track.id) }
-        return image?.jpegData(compressionQuality: 0.9)
+        return await LocalCache.shared.image(photo: photo.id, track: track.id)?.jpegData(compressionQuality: 0.9)
+    }
+
+    // MARK: Copies in Apple Photos
+
+    func copiesToAlbum(_ track: Track) -> Bool {
+        track.storage != .photos && milestones.albumCopies?.contains(track.id) == true
+    }
+
+    func setAlbumCopies(_ isOn: Bool, for track: Track) {
+        guard isOn != (milestones.albumCopies?.contains(track.id) == true) else { return }
+        remember {
+            var tracks = $0.albumCopies ?? []
+            if isOn { tracks.insert(track.id) } else { tracks.remove(track.id) }
+            $0.albumCopies = tracks
+        }
+    }
+
+    /// An extra for the person to keep or delete. The app never reads it back, so losing it loses nothing.
+    private func copyToAlbum(_ jpeg: Data, of pending: PendingCapture, in track: Track) async {
+        do {
+            _ = try await PhotosLibraryStore()
+                .save(jpeg, photo: pending.id, track: track, day: pending.day, capturedAt: pending.capturedAt)
+        } catch PhotoStoreError.notAuthorized {
+            // Said once, not at every photo...
+            setAlbumCopies(false, for: track)
+            lastError = "Your photo is safe, but saving to Apple Photos is no longer allowed. This track has stopped making copies there."
+        } catch {
+            lastError = "Your photo is safe, but it wasn't copied to Apple Photos. \(error.localizedDescription)"
+        }
     }
 
     // MARK: Photo requests from agents
@@ -560,6 +648,8 @@ final class AppModel {
         waiting.insert(pending.id)
         replace(pending.photo)
         NotificationScheduler.cancel(track: track.id, day: day)
+        // The ones picked from the library are there already...
+        if source == .camera && copiesToAlbum(track) { await copyToAlbum(jpeg, of: pending, in: track) }
         await deliver(pending.id, to: track, isNew: true)
     }
 
@@ -589,6 +679,8 @@ final class AppModel {
         // The first photo is taken before there is an account, and before the server knows its track: it
         // would answer 404, which drops the photo...
         guard isSignedIn, milestones.firstTrack?.id != track.id else { return }
+        // It goes to the new storage once the move is over...
+        guard !movingToICloud.contains(track.id) else { return }
         // A sync can start while the photo just taken is still on its way: one attempt at a time...
         guard delivering.insert(id).inserted else { return }
         defer { delivering.remove(id) }

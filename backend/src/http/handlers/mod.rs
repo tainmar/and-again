@@ -25,5 +25,6 @@ pub mod photo_restorations;
 pub mod photos;
 pub mod push_tokens;
 pub mod recently_deleted;
+pub mod track_moves;
 pub mod track_restorations;
 pub mod tracks;

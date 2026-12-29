@@ -357,6 +357,69 @@ async fn a_track_cannot_leave_its_photos_in_the_old_storage(app: Application) ->
 }
 
 #[laravel::test]
+async fn a_track_moves_between_the_owners_storages_with_every_photo_or_not_at_all(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let track = Track::factory().create().await?;
+    let owner = User::find_or_fail(track.user_id).await?;
+    let photo = async |place: Option<&str>, blob: Option<&str>| {
+        create!(Photo {
+            track: &track,
+            taken_on: laravel::time::today(),
+            captured_at: laravel::now(),
+            source: app::models::Source::Camera,
+            device_ref: place.map(str::to_owned),
+            blob_path: blob.map(str::to_owned),
+        })
+        .await
+    };
+    let first = photo(Some("PHAsset/1"), None).await?;
+    let second = photo(Some("PHAsset/2"), None).await?;
+    let in_inbox = photo(None, Some("import.jpg")).await?;
+    let elsewhere = Photo::factory()
+        .state(|photo, _| photo.device_ref("PHAsset/9".to_owned()))
+        .create()
+        .await?;
+    let send = async |user: &User, storage: &str, refs: serde_json::Value| {
+        app.post(format!("/api/v1/tracks/{}/moves", track.id))
+            .acting_as(user)
+            .json(json!({ "storage": storage, "device_refs": refs }))
+            .await
+    };
+
+    // One was added on another phone meanwhile: nothing changes...
+    send(&owner, "icloud", json!({ first.id.to_string(): "A" }))
+        .await
+        .assert_unprocessable();
+    assert_eq!(Track::find_or_fail(track.id).await?.storage, Storage::Photos);
+    assert_eq!(
+        Photo::find_or_fail(first.id).await?.device_ref.as_deref(),
+        Some("PHAsset/1")
+    );
+
+    let all = json!({ first.id.to_string(): "A", second.id.to_string(): "B", elsewhere.id.to_string(): "C" });
+    let stranger = User::factory().create().await?;
+    send(&stranger, "icloud", all.clone()).await.assert_not_found();
+    send(&owner, "and_again_cloud", all.clone())
+        .await
+        .assert_unprocessable();
+    send(&owner, "icloud", all.clone()).await.assert_no_content();
+    send(&owner, "icloud", all).await.assert_no_content();
+
+    assert_eq!(Track::find_or_fail(track.id).await?.storage, Storage::Icloud);
+    assert_eq!(Photo::find_or_fail(first.id).await?.device_ref.as_deref(), Some("A"));
+    assert_eq!(Photo::find_or_fail(second.id).await?.device_ref.as_deref(), Some("B"));
+    assert_eq!(Photo::find_or_fail(in_inbox.id).await?.device_ref, None);
+    assert_eq!(
+        Photo::find_or_fail(elsewhere.id).await?.device_ref.as_deref(),
+        Some("PHAsset/9")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn members_see_each_other_without_emails(app: Application) -> laravel::Result<()> {
     let shared = shared_track().await?;
 

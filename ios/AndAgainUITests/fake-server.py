@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Just enough of the API for the UI tests, on http://localhost:8000. The token is the account:
-"one" has one track, "several" has three, and any other starts with nothing. Nothing is kept between runs."""
+"one" has one track, "several" has three, "old" has one in Apple Photos, "album-…" one of its own, and any
+other starts with nothing. Nothing is kept between runs."""
 import json
+import re
 import struct
 import uuid
 import zlib
@@ -67,8 +69,10 @@ def account(tracks, days):
 
 
 ME, LUNA, REX = track("Me", "person", 0), track("Luna", "person", 1, members_count=3), track("Rex", "pet", 2)
+OLD = track("Old", "person", 0, storage="photos")
 ACCOUNTS = {
     "one": account([ME], [[ago for ago in range(1, 34) if ago not in (3, 11, 12)]]),
+    "old": account([OLD], [range(1, 9)]),
     "several": account([ME, LUNA, REX], [range(1, 34), range(0, 22), range(0, 9)]),
 }
 
@@ -87,7 +91,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].removeprefix("/api/v1/").strip("/").split("/")
         if path[0] == "face":
             return self.answer(face(int(path[1].removesuffix(".png"))), "image/png")
-        mine = ACCOUNTS.setdefault(self.headers["Authorization"].removeprefix("Bearer "), account([], []))
+        token = self.headers["Authorization"].removeprefix("Bearer ")
+        mine = ACCOUNTS.setdefault(token, account([ME], [range(1, 9)]) if token.startswith("album") else account([], []))
         match (self.command, path):
             case ("GET", ["me"]):
                 self.answer({"id": 1, "name": "Ada", "email": "ada@example.com"})
@@ -98,10 +103,18 @@ class Handler(BaseHTTPRequestHandler):
                 mine["tracks"].append(new)
                 mine["photos"][new["id"].lower()] = []
                 self.answer(new)
+            case ("PATCH", ["tracks", which]):
+                changed = next(each for each in mine["tracks"] if each["id"].lower() == which) | json.loads(sent)
+                mine["tracks"] = [changed if each["id"].lower() == which else each for each in mine["tracks"]]
+                self.answer(changed)
             case ("GET", ["tracks", which, "photos"]):
                 self.answer({"data": mine["photos"][which], "next_cursor": None})
             case ("POST", ["tracks", which, "photos"]):
-                new = photo(which, 0, 0) | {"has_blob": False, "download_url": None, "alignment": None} | json.loads(sent)
+                if self.headers["Content-Type"].startswith("multipart"):
+                    fields = re.findall(rb'name="(\w+)"\r\n\r\n([^\r]*)', sent)
+                    new = photo(which, 0, 0) | {name.decode(): value.decode() for name, value in fields}
+                else:
+                    new = photo(which, 0, 0) | {"has_blob": False, "download_url": None, "alignment": None} | json.loads(sent)
                 mine["photos"][which].append(new)
                 self.answer(new)
             case ("GET", ["tracks", _, "members"]):

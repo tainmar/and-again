@@ -89,7 +89,7 @@ final class ScreensTests: XCTestCase {
         app.buttons["Play"].firstMatch.tap()
         XCTAssert(app.buttons["Make a video"].waitForExistence(timeout: 10))
         keep("13 player")
-        app.navigationBars.buttons.firstMatch.tap()
+        goBack()
 
         app.buttons["Take today’s photo"].tap()
         waitForCamera()
@@ -105,6 +105,56 @@ final class ScreensTests: XCTestCase {
         keep("16 settings")
     }
 
+    /// The copies are off until someone asks for them. The app says so when one fails.
+    func testCopiesInApplePhotos() {
+        signIn(as: "album-\(UUID())")
+        XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 20))
+        open("Customize")
+        let copies = app.switches["Also save to Apple Photos"]
+        scroll(to: copies)
+        XCTAssertEqual(copies.value as? String, "0")
+        keep("40 customize, storage")
+        copies.switches.firstMatch.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let access = springboard.buttons["Allow Full Access"].firstMatch
+        XCTAssert(access.waitForExistence(timeout: 30), "iOS didn't ask for the photos")
+        access.tap()
+        XCTAssert(copies.waitForExistence(timeout: 10))
+        XCTAssertEqual(copies.value as? String, "1")
+        app.buttons["Save"].tap()
+
+        XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 10))
+        app.buttons["Take today’s photo"].tap()
+        waitForCamera()
+        app.buttons["Take photo"].tap()
+        XCTAssert(app.buttons["Use photo"].waitForExistence(timeout: 10))
+        app.buttons["Use photo"].tap()
+        XCTAssert(app.buttons["Take another"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5), "the photo wasn't copied")
+        keep("41 home, after a copy")
+
+        open("Customize")
+        scroll(to: copies)
+        XCTAssertEqual(copies.value as? String, "1", "the choice was forgotten, or the copy failed")
+    }
+
+    /// The simulator has no iCloud account, so the move stops there, and nothing may be lost.
+    func testTrackInApplePhotos() {
+        signIn(as: "old")
+        let move = app.buttons["Move to iCloud"]
+        scroll(to: move)
+        keep("42 a track in Apple Photos")
+        move.tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 20), "moved without iCloud")
+        app.alerts.buttons["OK"].tap()
+        XCTAssert(move.waitForExistence(timeout: 10))
+        open("Customize")
+        XCTAssert(app.buttons["Random time"].waitForExistence(timeout: 10))
+        scroll(to: app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'move them to iCloud'")).firstMatch)
+        keep("43 customize a track in Apple Photos")
+        XCTAssertFalse(app.switches["Also save to Apple Photos"].exists)
+    }
+
     func testAccountWithSeveralTracks() {
         signIn(as: "several")
         XCTAssert(app.staticTexts["Luna"].waitForExistence(timeout: 20))
@@ -112,7 +162,7 @@ final class ScreensTests: XCTestCase {
         app.staticTexts["Luna"].tap()
         XCTAssert(app.buttons["Take another"].waitForExistence(timeout: 10))
         keep("22 track")
-        app.navigationBars.buttons.firstMatch.tap()
+        goBack()
         app.buttons["Add"].tap()
         app.buttons["New track"].tap()
         XCTAssert(app.textFields["Name"].waitForExistence(timeout: 10))
@@ -135,11 +185,31 @@ final class ScreensTests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", start)).firstMatch
     }
 
+    /// In small steps along the edge: a swipe can carry an element past the top, under the bar with the buttons,
+    /// where a tap doesn't reach it.
+    private func scroll(to element: XCUIElement) {
+        let top = app.windows.firstMatch.frame.height * 0.2, bottom = app.windows.firstMatch.frame.height * 0.9
+        func isInView() -> Bool { element.exists && element.frame.midY > top && element.frame.midY < bottom }
+        _ = element.waitForExistence(timeout: 5)
+        for _ in 0..<12 where !isInView() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        XCTAssert(isInView(), "\(element) isn't there")
+    }
+
     private func open(_ item: String) {
         XCTAssert(app.buttons["More"].waitForExistence(timeout: 10))
         app.buttons["More"].firstMatch.tap()
         XCTAssert(app.buttons[item].waitForExistence(timeout: 5))
         app.buttons[item].tap()
+    }
+
+    /// On iPhone Duo the button sits at the side of the screen, outside the navigation bar.
+    private func goBack() {
+        let named = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+        (named.waitForExistence(timeout: 5) ? named : app.navigationBars.buttons.firstMatch).tap()
     }
 
     private func waitForCamera() {
@@ -150,7 +220,7 @@ final class ScreensTests: XCTestCase {
     /// iOS asks once per simulator, and on a busy machine it asks late. So this says yes whenever the question
     /// comes, until the app has moved on. False if it never does.
     private func allow(until isDone: () -> Bool) -> Bool {
-        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        let button = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch // iOS 27 lists it more than once.
         let start = Date()
         while !isDone() {
             guard Date().timeIntervalSince(start) < 60 else { return false }
