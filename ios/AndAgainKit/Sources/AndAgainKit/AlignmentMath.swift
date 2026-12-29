@@ -19,42 +19,9 @@ public struct Similarity: Equatable, Sendable {
     public var rotation: Double { atan2(b, a) }
 }
 
-/// Aligns every frame of a track so the eyes land on the track's guides. This is what makes a
-/// decade of handheld selfies (or a squirming dog) play back as a steady face.
+/// Moves, turns and scales photos so the eyes stay in one place. This is what makes a decade of
+/// handheld selfies (or a squirming dog) play back as a steady face. `Framing` decides which place.
 public enum AlignmentMath {
-    /// Human interocular distance is close to the eye-to-mouth distance, so the guides' eye→mouth
-    /// gap doubles as the target eye spacing. Pets' eyes sit relatively closer.
-    public static func eyeSpacingRatio(for subject: Subject) -> Double {
-        switch subject {
-        case .person: 1.0
-        case .pet: 0.8
-        case .other: 1.0
-        }
-    }
-
-    /// Transform from source pixels to canvas pixels.
-    /// - Parameters:
-    ///   - alignment: landmarks normalized to the source image (top-left origin).
-    ///   - source: source image size in pixels.
-    ///   - canvas: output frame size in pixels.
-    public static func transform(
-        for alignment: Alignment,
-        source: (width: Double, height: Double),
-        canvas: (width: Double, height: Double),
-        guides: Guides,
-        subject: Subject
-    ) -> Similarity {
-        let left = Point(x: alignment.leftEye.x * source.width, y: alignment.leftEye.y * source.height)
-        let right = Point(x: alignment.rightEye.x * source.width, y: alignment.rightEye.y * source.height)
-
-        let spacing = (guides.mouthY - guides.eyesY) * canvas.height * eyeSpacingRatio(for: subject)
-        let center = Point(x: guides.centerX * canvas.width, y: guides.eyesY * canvas.height)
-        let targetLeft = Point(x: center.x - spacing / 2, y: center.y)
-        let targetRight = Point(x: center.x + spacing / 2, y: center.y)
-
-        return similarity(mapping: (left, right), to: (targetLeft, targetRight)) ?? fit(source: source, canvas: canvas)
-    }
-
     /// The unique similarity sending p1→q1 and p2→q2, or nil when p1 == p2.
     public static func similarity(mapping p: (Point, Point), to q: (Point, Point)) -> Similarity? {
         let dpx = p.1.x - p.0.x, dpy = p.1.y - p.0.y
@@ -70,10 +37,13 @@ public enum AlignmentMath {
         return Similarity(a: a, b: b, tx: tx, ty: ty)
     }
 
-    /// Aspect-fill fallback for frames without landmarks.
-    public static func fit(source: (width: Double, height: Double), canvas: (width: Double, height: Double)) -> Similarity {
+    /// In the middle, without turning: whole, or filling the canvas.
+    public static func center(
+        source: (width: Double, height: Double), canvas: (width: Double, height: Double), filling: Bool
+    ) -> Similarity {
         guard source.width > 0, source.height > 0 else { return .identity }
-        let scale = max(canvas.width / source.width, canvas.height / source.height)
+        let x = canvas.width / source.width, y = canvas.height / source.height
+        let scale = filling ? max(x, y) : min(x, y)
         return Similarity(
             a: scale,
             b: 0,

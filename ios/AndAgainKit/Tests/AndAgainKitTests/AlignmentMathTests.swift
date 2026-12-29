@@ -5,24 +5,6 @@ import Testing
 struct AlignmentMathTests {
     func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-6 }
 
-    @Test func eyesLandOnTheGuides() {
-        let alignment = Alignment(
-            leftEye: Point(x: 0.30, y: 0.50), rightEye: Point(x: 0.50, y: 0.46),
-            confidence: 0.9, detector: "test"
-        )
-        let guides = Guides(centerX: 0.5, eyesY: 0.4, mouthY: 0.6)
-        let t = AlignmentMath.transform(
-            for: alignment, source: (3024, 4032), canvas: (1080, 1440), guides: guides, subject: .person
-        )
-
-        let left = t.apply(Point(x: 0.30 * 3024, y: 0.50 * 4032))
-        let right = t.apply(Point(x: 0.50 * 3024, y: 0.46 * 4032))
-        let spacing = 0.2 * 1440.0
-
-        #expect(close(left.x, 540 - spacing / 2) && close(left.y, 576))
-        #expect(close(right.x, 540 + spacing / 2) && close(right.y, 576))
-    }
-
     @Test func tiltedHeadsAreLeveled() {
         let p = (Point(x: 0, y: 0), Point(x: 1, y: 1))
         let q = (Point(x: 0, y: 0), Point(x: 2.squareRoot(), y: 0))
@@ -31,11 +13,11 @@ struct AlignmentMathTests {
         #expect(close(t.scale, 1))
     }
 
-    @Test func coincidentEyesFallBackToAspectFill() {
-        let alignment = Alignment(leftEye: Point(x: 0.5, y: 0.5), rightEye: Point(x: 0.5, y: 0.5), confidence: 1, detector: "t")
-        let t = AlignmentMath.transform(for: alignment, source: (1000, 2000), canvas: (500, 500), guides: .default, subject: .person)
-        #expect(t == AlignmentMath.fit(source: (1000, 2000), canvas: (500, 500)))
-        #expect(close(t.a, 0.5) && close(t.ty, -250))
+    @Test func centeringShowsAllOrFillsAll() {
+        let whole = AlignmentMath.center(source: (1000, 2000), canvas: (500, 500), filling: false)
+        #expect(close(whole.a, 0.25) && close(whole.tx, 125) && close(whole.ty, 0))
+        let filling = AlignmentMath.center(source: (1000, 2000), canvas: (500, 500), filling: true)
+        #expect(close(filling.a, 0.5) && close(filling.tx, 0) && close(filling.ty, -250))
     }
 
     @Test func implausibleDetectionsAreRejected() {
