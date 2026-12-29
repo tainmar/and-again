@@ -26,15 +26,11 @@ jobs:
             - uses: actions/checkout@v7
             - run: swift test
 
-    # The app itself: generate the project, then compile both configurations for the simulator,
-    # without signing. Release matters on its own: it compiles the #if !DEBUG paths.
+    # The app itself: generate the project, then compile it for the simulator, without signing. Release
+    # matters on its own: it compiles the #if !DEBUG paths. `screens` compiles Debug.
     app:
         runs-on: macos-26
         timeout-minutes: 40
-        strategy:
-            fail-fast: false
-            matrix:
-                configuration: [Debug, Release]
         defaults:
             run:
                 working-directory: ios
@@ -51,13 +47,76 @@ jobs:
                   xcodebuild build \
                       -project AndAgain.xcodeproj \
                       -scheme AndAgain \
-                      -configuration ${{ matrix.configuration }} \
+                      -configuration Release \
                       -destination 'generic/platform=iOS Simulator' \
                       -skipPackagePluginValidation \
                       CODE_SIGNING_ALLOWED=NO \
                       > build.log 2>&1 && status=0 || status=$?
                   grep -E '(error|warning): ' build.log | sort -u || true
                   exit $status
+            - name: Show the build log on failure
+              if: failure()
+              run: tail -n 200 build.log
+
+    # Compiles Debug, then walks through the first run and the main screens in the simulator, against a
+    # fake server. The pictures are the "screens" artifact of the run: the way to see the app without a Mac.
+    screens:
+        runs-on: macos-26
+        timeout-minutes: 40
+        defaults:
+            run:
+                working-directory: ios
+        steps:
+            - uses: actions/checkout@v7
+            - run: brew install xcodegen
+            - run: xcodegen generate
+            - uses: actions/cache@v5
+              with:
+                  path: ~/Library/Developer/Xcode/DerivedData/**/SourcePackages
+                  key: spm-${{ hashFiles('ios/project.yml') }}
+            - name: Walk through the app
+              run: |
+                  python3 AndAgainUITests/fake-server.py > server.log 2>&1 &
+                  status=0
+                  walk() {
+                      device=$(xcrun simctl create "$1" "$1")
+                      xcrun simctl bootstatus "$device" -b
+                      xcrun simctl ui "$device" appearance "$2"
+                      xcodebuild test \
+                          -project AndAgain.xcodeproj \
+                          -scheme AndAgain \
+                          -destination "id=$device" \
+                          -resultBundlePath "build/$1, $2.xcresult" \
+                          -skipPackagePluginValidation \
+                          >> build.log 2>&1 || status=$?
+                      xcrun simctl shutdown "$device"
+                  }
+                  walk "iPhone 17 Pro" light
+                  # The smallest iPhone that runs this iOS, where everything is the tightest fit.
+                  walk "iPhone SE (3rd generation)" dark
+                  grep -E '(error|warning): |Test Case|Executed|^Screen ' build.log | awk '!seen[$0]++' || true
+                  exit $status
+            - name: Collect the pictures
+              if: always()
+              run: |
+                  python3 - <<'PYTHON'
+                  import json, pathlib, shutil, subprocess
+                  for result in pathlib.Path("build").glob("*.xcresult"):
+                      export, screens = pathlib.Path("build/export", result.stem), pathlib.Path("build/screens", result.stem)
+                      for each in (export, screens):
+                          each.mkdir(parents=True)
+                      subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", result, "--output-path", export], check=True)
+                      for test in json.loads((export / "manifest.json").read_text()):
+                          for each in test["attachments"]:
+                              if each["exportedFileName"].endswith(".png"):
+                                  name = each["suggestedHumanReadableName"].split("_0_")[0]
+                                  shutil.copy(export / each["exportedFileName"], screens / f"{name}.png")
+                  PYTHON
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: screens
+                  path: ios/build/screens
             - name: Show the build log on failure
               if: failure()
               run: tail -n 200 build.log
