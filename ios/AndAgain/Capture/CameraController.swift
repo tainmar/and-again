@@ -14,7 +14,7 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
     private let queue = DispatchQueue(label: "land.procrastination.and-again.camera")
     private var continuation: CheckedContinuation<UIImage?, Never>?
     @MainActor private var device: AVCaptureDevice?
-    /// The preview on screen: a new one appears after each "Retake".
+    /// The preview on screen, for the angle of the photo.
     @MainActor weak var previewLayer: AVCaptureVideoPreviewLayer?
 
     @MainActor
