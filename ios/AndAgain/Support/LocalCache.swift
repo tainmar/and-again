@@ -30,15 +30,22 @@ actor LocalCache {
 
     /// A grid shows hundreds at once: decoded at playback size, they would exhaust the memory.
     func thumbnail(photo: UUID, track: UUID) -> UIImage? {
+        CGImageSourceCreateWithURL(url(photo: photo, track: track) as CFURL, nil).flatMap { Self.decode($0, maxDimension: 400) }
+    }
+
+    /// An original, ready to draw. The limit is above what an iPhone's 12-megapixel photo has: a 48-megapixel
+    /// one from the library would take 200 MB of memory.
+    static func decode(_ original: Data?) async -> UIImage? {
+        original.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }.flatMap { decode($0, maxDimension: 4096) }
+    }
+
+    private static func decode(_ source: CGImageSource, maxDimension: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 400,
+            kCGImageSourceThumbnailMaxPixelSize: maxDimension,
         ]
-        guard let source = CGImageSourceCreateWithURL(url(photo: photo, track: track) as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else { return nil }
-        return UIImage(cgImage: image)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
 
     func remove(photo: UUID, track: UUID) {
