@@ -43,7 +43,7 @@ pub async fn create(
         None => None,
     };
     let (Some(client), Some(redirect_uri)) = (client, input.redirect_uri) else {
-        return Ok(problem("This app didn't say who it is, so and-again can't connect it."));
+        return Ok(problem("This app didn't say who it is, so & again can't connect it."));
     };
     if !client.allows_redirect_to(&redirect_uri) {
         return Ok(problem(
@@ -136,7 +136,7 @@ pub async fn show(session: Session, Query(input): Query<Consent>) -> laravel::Re
     };
 
     Ok(page(
-        &format!("Connect {name} to and-again?"),
+        &format!("Connect {name} to &amp; again?"),
         &format!(
             r#"<p>You are signed in as {account}. {name} will be able to:</p>
 <ul><li>See your tracks and photos</li>{add}<li>Ask for copies of photos on your phone, which you approve there each time</li></ul>
@@ -216,7 +216,7 @@ pub fn expired() -> Response {
 }
 
 pub fn problem(message: &str) -> Response {
-    page("and-again can't connect", &format!("<p>{}</p>", escape(message)), 400)
+    page("&amp; again can't connect", &format!("<p>{}</p>", escape(message)), 400)
 }
 
 /// Never inside another site's frame, where a click on Connect could be tricked out of someone.

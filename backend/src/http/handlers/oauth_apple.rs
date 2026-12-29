@@ -36,7 +36,7 @@ pub async fn store(apple: Inject<AppleIdentity>, Valid(input): Valid<AppleAnswer
     // An account starts in the app, with its first photo. One made here would be empty...
     let Some(user) = User::first_where(User::apple_sub.eq(&claims.sub)).await? else {
         return Ok(problem(
-            "There is no and-again account for this Apple Account yet. Sign in on your iPhone first, then connect your agent again.",
+            "There is no & again account for this Apple Account yet. Sign in on your iPhone first, then connect your agent again.",
         ));
     };
 

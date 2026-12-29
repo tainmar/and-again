@@ -50,7 +50,7 @@ pub async fn store(
 ) -> laravel::Result<Created<IssuedInvite>> {
     authorize_owner(&user, &track).await?;
     if !track.storage.is_on_server() {
-        laravel::abort!(422, "Move this track to and-again Cloud before sharing it.");
+        laravel::abort!(422, "Move this track to & again Cloud before sharing it.");
     }
 
     let issued = TrackInvite::issue(&track, &user, input.expires_in_days, input.max_uses).await?;

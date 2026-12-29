@@ -10,7 +10,7 @@ pub async fn resource() -> Json<Value> {
         "authorization_servers": [oauth::issuer()],
         "scopes_supported": SCOPES,
         "bearer_methods_supported": ["header"],
-        "resource_name": "and-again",
+        "resource_name": "& again",
     }))
 }
 

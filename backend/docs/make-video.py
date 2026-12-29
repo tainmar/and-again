@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn an and-again export into a timelapse video, with every face held in the same place.
+"""Turn an "& again" export into a timelapse video, with every face held in the same place.
 
     python3 make-video.py -o timelapse.mp4 --fps 12 --dates --music song.mp3
 

@@ -4,12 +4,12 @@ import CryptoKit
 import UIKit
 
 /// Google Drive via the REST API and OAuth 2 (PKCE) — no Google SDK. Files live in a visible
-/// "and-again/<track>" folder the user owns. Uses the narrow `drive.file` scope: the app only ever
+/// "& again/<track>" folder the user owns. Uses the narrow `drive.file` scope: the app only ever
 /// sees files it created.
 struct GoogleDriveStore: PhotoStore {
     func save(_ jpeg: Data, photo: UUID, track: Track, day: Day, capturedAt: Date) async throws -> String {
         let token = try await GoogleAuth.shared.accessToken()
-        let folder = try await folderID(path: ["and-again", track.name], token: token)
+        let folder = try await folderID(path: ["& again", track.name], token: token)
 
         let boundary = "and-again-\(UUID().uuidString)"
         let metadata = try JSONSerialization.data(withJSONObject: ["name": "\(day)_\(photo.uuidString.prefix(8)).jpg", "parents": [folder]])
@@ -55,14 +55,18 @@ struct GoogleDriveStore: PhotoStore {
     private func folderID(path: [String], token: String) async throws -> String {
         var parent = "root"
         for name in path {
-            let escaped = name.replacingOccurrences(of: "'", with: "\\'")
-            let q = "name = '\(escaped)' and mimeType = 'application/vnd.google-apps.folder' and '\(parent)' in parents and trashed = false"
-            var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
-            components.queryItems = [URLQueryItem(name: "q", value: q), URLQueryItem(name: "fields", value: "files(id)")]
-            var search = URLRequest(url: components.url!)
-            search.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-
-            if let files = try await Self.json(for: search)["files"] as? [[String: Any]], let id = files.first?["id"] as? String {
+            if let id = try await existingFolder(name, in: parent, token: token) {
+                parent = id
+                continue
+            }
+            // A folder made under the app's old name is renamed, so nobody ends up with two...
+            if parent == "root", let id = try await existingFolder("and-again", in: parent, token: token) {
+                var rename = URLRequest(url: URL(string: "https://www.googleapis.com/drive/v3/files/\(id)?fields=id")!)
+                rename.httpMethod = "PATCH"
+                rename.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                rename.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                rename.httpBody = try JSONSerialization.data(withJSONObject: ["name": name])
+                _ = try await Self.json(for: rename)
                 parent = id
                 continue
             }
@@ -78,6 +82,17 @@ struct GoogleDriveStore: PhotoStore {
             parent = id
         }
         return parent
+    }
+
+    private func existingFolder(_ name: String, in parent: String, token: String) async throws -> String? {
+        let escaped = name.replacingOccurrences(of: "'", with: "\\'")
+        let q = "name = '\(escaped)' and mimeType = 'application/vnd.google-apps.folder' and '\(parent)' in parents and trashed = false"
+        var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+        components.queryItems = [URLQueryItem(name: "q", value: q), URLQueryItem(name: "fields", value: "files(id)")]
+        var search = URLRequest(url: components.url!)
+        search.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let files = try await Self.json(for: search)["files"] as? [[String: Any]]
+        return files?.first?["id"] as? String
     }
 
     private static func json(for request: URLRequest) async throws -> [String: Any] {

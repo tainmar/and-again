@@ -121,7 +121,8 @@ async fn old_and_new_clients_can_connect(app: Application) -> laravel::Result<()
     response
         .assert_ok()
         .assert_json_path("result.protocolVersion", "2025-06-18")
-        .assert_json_path("result.serverInfo.name", "and-again");
+        .assert_json_path("result.serverInfo.name", "and-again")
+        .assert_json_path("result.serverInfo.title", "& again");
     send(
         &app,
         &key,

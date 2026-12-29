@@ -2,13 +2,13 @@ import AndAgainKit
 import Photos
 import UIKit
 
-/// One album per track in the user's Photos library ("and-again · Rex"). References are PHAsset
+/// One album per track in the user's Photos library ("& again · Rex"). References are PHAsset
 /// local identifiers, which are per-device: a new phone can't find these photos again.
 struct PhotosLibraryStore: PhotoStore {
     func save(_ jpeg: Data, photo: UUID, track: Track, day: Day, capturedAt: Date) async throws -> String {
         // With access to selected photos only, iOS lets the app add photos but not make albums...
         let access = try await authorize()
-        let album = access == .limited ? nil : try await self.album(named: "and-again · \(track.name)")
+        let album = access == .limited ? nil : try await self.album(for: track)
         let created = Identifier()
 
         try await PHPhotoLibrary.shared().performChanges {
@@ -61,11 +61,13 @@ struct PhotosLibraryStore: PhotoStore {
         return status
     }
 
-    private func album(named title: String) async throws -> PHAssetCollection {
-        let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "title = %@", title)
-        if let existing = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: options).firstObject {
-            return existing
+    private func album(for track: Track) async throws -> PHAssetCollection {
+        let title = "& again · \(track.name)"
+        if let existing = album(named: title) { return existing }
+        // Albums made under the app's old name are renamed, so a track never ends up with two...
+        if let old = album(named: "and-again · \(track.name)") {
+            try await PHPhotoLibrary.shared().performChanges { PHAssetCollectionChangeRequest(for: old)?.title = title }
+            return old
         }
 
         let created = Identifier()
@@ -77,6 +79,12 @@ struct PhotosLibraryStore: PhotoStore {
               let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [identifier], options: nil).firstObject
         else { throw PhotoStoreError.notFound }
         return album
+    }
+
+    private func album(named title: String) -> PHAssetCollection? {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "title = %@", title)
+        return PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: options).firstObject
     }
 }
 
