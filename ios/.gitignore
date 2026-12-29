@@ -5,3 +5,4 @@ DerivedData/
 .swiftpm/
 build/
 build.log
+server.log

@@ -18,8 +18,10 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 | Tracks + photo index | Postgres | Lets agents see which days exist; follows the user across devices. **No per-day limit**: a day holds any number of photos, ordered by capture time |
 | Pixels | Per track: **Apple Photos** album, **iCloud** (user's private CloudKit DB), **Google Drive** (`drive.file` scope, REST + PKCE, no SDK), or **and-again Cloud** (S3-compatible bucket) | Only and-again Cloud puts images on our servers |
 | Playback copies | On-device cache (1440 px JPEGs) | Playing 3,000 frames straight from PhotoKit/CloudKit/Drive would stall |
-| Reminders | Local notifications, planned on device by `ReminderPlanner`; per person on shared tracks (a new member starts from the owner's) | No push server. Fixed time or random in a window, per weekday; random times are derived from a hash of (track, day), so they don't reshuffle on every launch. Today's reminder is cancelled once that day has at least one photo |
-| Guides | Per track: vertical center line + eye line + mouth line, set by dragging when you create the track | Shown on the camera with an onion skin of the last frame |
+| First run | Three posters, the first photo, why reminders, and only then Sign in with Apple. No form: the photo makes the track ("Me" for a selfie, "My pet" for a cat or dog), with a random reminder and iCloud storage. With one track, its screen is the home screen; a second one is offered after three days of photos | The track and its photo wait on the phone (`Milestones`, `Outbox`) until there is an account, so closing the app halfway loses nothing |
+| Look | Bauhaus: taking is the blue circle, a photo the red square, playing the yellow triangle, everywhere. Futura, square corners. All of it in `ios/AndAgain/Design` | Kandinsky's shapes and colours, for an app that does three things |
+| Reminders | Local notifications, planned on device by `ReminderPlanner`; per person on shared tracks (a new member starts from the owner's) | No push server. Random between 9:00 and 20:00 unless changed (another window, a fixed time, some weekdays). iOS asks its question once, so it comes after the app has explained reminders. Tapping one opens the camera; random times are derived from a hash of (track, day), so they don't reshuffle on every launch. Today's reminder is cancelled once that day has at least one photo |
+| Guides | Per track: vertical center line + eye line + mouth line, set by dragging under Customize | Shown on the camera with an onion skin of the last frame |
 | Playback | Every photo in capture order, or **one per day** (the day's first well-aligned shot) for a steady rhythm | Only offered when some day has several photos |
 | Video | Made on the phone and shared from there: speed, one per day or every photo, 3:4 or 9:16, faces lined up or not, dates or not | Nothing is uploaded, and it costs the server nothing |
 | Alignment | Vision on device (face landmarks for people, animal body pose for pets) → eye positions stored on the photo → similarity transform at playback/export | Non-destructive: originals are never rewritten, and imported photos get aligned too |
@@ -163,10 +165,12 @@ The app talks to `https://and-again.procrastination.land` and starts with a sign
 
 Taking a photo writes the full-resolution JPEG to an on-disk outbox first. Storing it in the track's
 storage and recording it on the server are then retried until each succeeds, so a dead network, a
-signed-out iCloud or an expired Drive token never loses a picture. The track list shows "N photos
-waiting to upload".
+signed-out iCloud or an expired Drive token never loses a picture. Such a photo shows like any other,
+and the home screen says "N photos waiting to upload".
 
-`cd ios/AndAgainKit && swift test` runs the shared logic's tests on macOS or Linux. CI also compiles the app
+`cd ios/AndAgainKit && swift test` runs the shared logic's tests on macOS or Linux. The UI tests walk through the
+first run and the main screens in the simulator, against `AndAgainUITests/fake-server.py`. CI does so in light on an
+iPhone 17 Pro and in dark on an iPhone SE, and keeps the pictures as the `screens` artifact. CI also compiles the app
 (Debug and Release, simulator, unsigned) on macOS for every change under `ios/`.
 
 ## Status, honestly
@@ -179,7 +183,7 @@ waiting to upload".
 - **MCP**: checked end to end on a local server with the official Python MCP client: track list, pictures,
   export, a simulated phone approving and sending copies, then a real aligned MP4. Claude Code connects to it too. The tests cover the old
   `initialize` handshake and the stateless 2026-07-28 requests. **Not yet tried from claude.ai**. An agent without a shell can look at pictures but can't build the video itself.
-- **AndAgainKit**: 25 tests pass on Linux (Swift 6.4).
+- **AndAgainKit**: 30 tests pass on Linux (Swift 6.4).
 - **iOS app target**: run once in the simulator against a local server: new track, library import, upload,
   playback, video, connecting an agent, and iCloud signed out (the photo waits). On TestFlight since 28 December
   2026, where an iPhone 17 Pro signs in and takes photos. Saving to iCloud, Drive and push aren't confirmed on a
