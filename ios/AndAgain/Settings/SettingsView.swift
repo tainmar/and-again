@@ -6,6 +6,15 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
 
+    /// Nobody finds this in iOS by themselves, and an app can't add it for them.
+    private var lockScreenHelp: LocalizedStringKey {
+        if #available(iOS 18, *) {
+            "Touch and hold your Lock Screen and tap Customize, then Lock Screen. Remove one of the two buttons at the bottom, tap the empty spot and choose & again. It takes photos without unlocking."
+        } else {
+            "Touch and hold your Lock Screen and tap Customize, then Lock Screen. Tap the row under the clock and add & again. It opens the camera once you unlock."
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -14,6 +23,9 @@ struct SettingsView: View {
                         LabeledContent("Name", value: user.name.isEmpty ? "—" : user.name)
                         if let email = user.email { LabeledContent("Email", value: email) }
                     }
+                }
+                Section("Camera on the Lock Screen") {
+                    Text(lockScreenHelp)
                 }
                 Section {
                     NavigationLink("Recently deleted") { RecentlyDeletedView() }

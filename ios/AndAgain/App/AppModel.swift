@@ -22,6 +22,10 @@ final class AppModel {
     private(set) var reminderPermission: UNAuthorizationStatus?
     /// The track whose camera is open.
     var camera: Track?
+    /// Another track, picked on that camera.
+    var cameraChoice: Track?
+    /// A photo from the Lock Screen that only the person can say the track of. One at a time.
+    var unsorted: LoosePhoto?
     /// People on each shared track, loaded when a shared track is opened.
     private(set) var members: [UUID: [Member]] = [:]
     private(set) var recentlyDeleted = RecentlyDeleted()
@@ -36,10 +40,13 @@ final class AppModel {
 
     let api: APIClient
     private let outbox = Outbox()
+    /// Photos that wait to be put in a track. See `sortLoosePhotos`.
+    private let loose = LoosePhotos(in: .applicationSupportDirectory.appending(path: "loose"))
+    private var isSorting = false
     private var delivering: Set<UUID> = []
     private var movingToICloud: Set<UUID> = []
     private var announcedRequests: Set<UUID> = []
-    private var cameraAfterSync: UUID?
+    private var cameraAfterSync: CameraRequest?
 
     init() {
         var token = Keychain.get("api.token")
@@ -78,6 +85,7 @@ final class AppModel {
             try await api.deleteAccount()
             for track in tracks { await LocalCache.shared.removeAll(track: track.id) }
             await outbox.removeAll()
+            loose.removeAll()
             remember { $0 = Milestones() }
             forgetSession()
         }
@@ -98,6 +106,9 @@ final class AppModel {
         hasLoaded = false
         waiting = []
         camera = nil
+        cameraAfterSync = nil
+        unsorted = nil
+        remember { $0.cameraTracks = nil }
         NotificationScheduler.cancelAll()
         GoogleAuth.shared.disconnect()
     }
@@ -165,13 +176,93 @@ final class AppModel {
         reminderPermission = await NotificationScheduler.permission()
     }
 
-    /// From a reminder. On a cold start the tracks aren't there yet.
+    // MARK: Camera from outside the app
+
+    /// What the shortcuts, the Lock Screen and the camera itself offer. Until the server has answered, the
+    /// tracks from last time.
+    var cameraTracks: [CameraTrack] {
+        guard isSignedIn else { return [] }
+        guard hasLoaded else { return milestones.cameraTracks ?? [] }
+        return tracks.map { CameraTrack($0, lastDay: photos[$0.id]?.last?.takenOn) }
+    }
+
+    /// From a reminder or a shortcut on the app's icon. On a cold start, the tracks from last time do.
     func openCamera(for id: UUID) {
-        if let track = tracks.first(where: { $0.id == id }) {
+        guard let track = track(id) else { return cameraAfterSync = .track(id) }
+        // Reopening it would lose a photo that was just taken...
+        guard camera == nil else { return cameraChoice = track }
+        Task {
+            // SwiftUI would keep the camera back until every open sheet is closed...
+            await UIApplication.shared.closeSheets()
             camera = track
-        } else {
-            cameraAfterSync = id
         }
+    }
+
+    /// From a button that doesn't name a track. A camera that is open already will do.
+    func openSuggestedCamera() {
+        guard camera == nil, isSignedIn else { return }
+        if let track = cameraTracks.suggested(at: .now) {
+            openCamera(for: track.id)
+        } else if !hasLoaded {
+            cameraAfterSync = .suggested
+        }
+    }
+
+    /// Whenever a track comes, goes or changes, or gets a photo.
+    func offerCameras() {
+        let tracks = cameraTracks
+        if tracks != milestones.cameraTracks { remember { $0.cameraTracks = tracks } }
+        CameraShortcuts.offer(tracks)
+    }
+
+    func chooseCamera(for id: UUID) {
+        cameraChoice = track(id)
+    }
+
+    private func track(_ id: UUID) -> Track? {
+        tracks.first { $0.id == id } ?? cameraTracks.first { $0.id == id }?.track
+    }
+
+    /// Takes over what the locked camera left. They are copied before iOS may delete them.
+    func collectLockScreenPhotos() async {
+        for photo in await LockScreenPhotos.collect(into: loose) { cancelReminder(for: photo) }
+        await sortLoosePhotos()
+    }
+
+    /// iOS would still ask for a photo that was just taken.
+    private func cancelReminder(for photo: LoosePhoto) {
+        guard let track = cameraTracks.first(where: { $0.id == photo.track }) else { return }
+        NotificationScheduler.cancel(track: track.id, day: track.day(of: photo.capturedAt))
+    }
+
+    /// Puts each in its track, once the server has said which tracks there are. Without a track, or with one
+    /// that is gone, the person is asked.
+    private func sortLoosePhotos() async {
+        guard isSignedIn, hasLoaded, !tracks.isEmpty, !isSorting else { return }
+        isSorting = true
+        defer { isSorting = false }
+        var unknown: LoosePhoto?
+        for photo in loose.all() {
+            let known = photo.track.map { id in tracks.first { $0.id == id } } ?? (tracks.count == 1 ? tracks.first : nil)
+            if let known { await put(photo, in: known) } else { unknown = unknown ?? photo }
+        }
+        unsorted = unknown
+    }
+
+    private func put(_ photo: LoosePhoto, in track: Track) async {
+        guard let image = image(of: photo) else { return }
+        // It leaves only once the outbox has it. The same ID keeps a second try from adding it twice...
+        if await capture(image, for: track, source: .camera, capturedAt: photo.capturedAt, id: photo.id) { try? loose.remove(photo.id) }
+    }
+
+    func image(of photo: LoosePhoto) -> UIImage? {
+        (try? loose.jpeg(of: photo.id)).flatMap(UIImage.init(data:))
+    }
+
+    /// Nil for "delete it".
+    func sort(_ photo: LoosePhoto, into track: Track?) async {
+        if let track { await put(photo, in: track) } else { try? loose.remove(photo.id) }
+        await sortLoosePhotos()
     }
 
     // MARK: Sync
@@ -197,10 +288,11 @@ final class AppModel {
             tracks = current
             hasLoaded = true
             if !milestones.hasSignedIn { remember { $0.hasSignedIn = true } }
-            if let id = cameraAfterSync {
+            if let request = cameraAfterSync {
                 cameraAfterSync = nil
-                camera = tracks.first { $0.id == id }
+                if case .track(let id) = request { camera = tracks.first { $0.id == id } } else { openSuggestedCamera() }
             }
+            await sortLoosePhotos()
             await flushOutbox()
             await rescheduleReminders()
             try await loadExportRequests()
@@ -634,16 +726,24 @@ final class AppModel {
     /// disk before anything else, so no failure after this point loses the picture: storing it in the
     /// track's storage and recording it on the server are each retried until they succeed (the
     /// client-generated ID makes retries idempotent). Only a definitive server refusal drops it.
-    func capture(_ image: UIImage, for track: Track, source: PhotoSource, capturedAt: Date = Date()) async {
-        guard let jpeg = image.jpegData(compressionQuality: 0.9) else { return }
+    /// True once it is there.
+    @discardableResult
+    func capture(_ image: UIImage, for track: Track, source: PhotoSource, capturedAt: Date = Date(), id: UUID = UUID()) async -> Bool {
+        guard let jpeg = image.jpegData(compressionQuality: 0.9) else { return false }
+        let current = tracks.first { $0.id == track.id }
+        // The camera opened before the server had answered, on what was known of the track last time...
+        if isSignedIn && current == nil {
+            return await keepForLater(jpeg, LoosePhoto(id: id, track: track.id, capturedAt: capturedAt))
+        }
+        let track = current ?? track
         let day = Day(capturedAt, in: track.timeZone)
-        let pending = PendingCapture(id: UUID(), track: track.id, day: day, capturedAt: capturedAt, source: source)
+        let pending = PendingCapture(id: id, track: track.id, day: day, capturedAt: capturedAt, source: source)
         do {
             try await outbox.add(pending, jpeg: jpeg)
             try await LocalCache.shared.store(jpeg, photo: pending.id, track: track.id)
         } catch {
             lastError = error.localizedDescription
-            return
+            return false
         }
         waiting.insert(pending.id)
         replace(pending.photo)
@@ -651,6 +751,19 @@ final class AppModel {
         // The ones picked from the library are there already...
         if source == .camera && copiesToAlbum(track) { await copyToAlbum(jpeg, of: pending, in: track) }
         await deliver(pending.id, to: track, isNew: true)
+        return true
+    }
+
+    private func keepForLater(_ jpeg: Data, _ photo: LoosePhoto) async -> Bool {
+        do {
+            try loose.add(photo, jpeg: jpeg)
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+        cancelReminder(for: photo)
+        await sortLoosePhotos()
+        return true
     }
 
     /// The one taken before signing in.

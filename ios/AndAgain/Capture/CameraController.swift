@@ -12,7 +12,7 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
 
     private let output = AVCapturePhotoOutput()
     private let queue = DispatchQueue(label: "land.procrastination.and-again.camera")
-    private var continuation: CheckedContinuation<UIImage?, Never>?
+    private var continuation: CheckedContinuation<Data?, Never>?
     @MainActor private var device: AVCaptureDevice?
     /// The preview on screen, for the angle of the photo.
     @MainActor weak var previewLayer: AVCaptureVideoPreviewLayer?
@@ -56,7 +56,10 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
     /// Nil when there is nothing to capture from (no permission, camera still starting, or a
     /// capture already in flight): `capturePhoto` raises an Objective-C exception in those cases.
     @MainActor
-    func capture() async -> UIImage? {
+    func capture() async -> Data? {
+        #if targetEnvironment(simulator)
+        return PaperFace.photo(Int.random(in: 0..<PaperFace.count))?.jpegData(compressionQuality: 0.9)
+        #else
         guard isAuthorized, continuation == nil else { return nil }
         isCapturing = true
         defer { isCapturing = false }
@@ -77,16 +80,17 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
                 output.capturePhoto(with: settings, delegate: self)
             }
         }
+        #endif
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let image = error == nil ? photo.fileDataRepresentation().flatMap(UIImage.init(data:)) : nil
-        DispatchQueue.main.async { self.finish(with: image) }
+        let jpeg = error == nil ? photo.fileDataRepresentation() : nil
+        DispatchQueue.main.async { self.finish(with: jpeg) }
     }
 
     @MainActor
-    private func finish(with image: UIImage?) {
-        continuation?.resume(returning: image)
+    private func finish(with jpeg: Data?) {
+        continuation?.resume(returning: jpeg)
         continuation = nil
     }
 

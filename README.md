@@ -23,6 +23,7 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 | First run | Three posters, the first photo, why reminders, and only then Sign in with Apple. No form: the photo makes the track ("Me" for a selfie, "My pet" for a cat or dog), with a random reminder and iCloud storage. With one track, its screen is the home screen; a second one is offered after three days of photos | The track and its photo wait on the phone (`Milestones`, `Outbox`) until there is an account, so closing the app halfway loses nothing |
 | Look | Bauhaus: taking is the blue circle, a photo the red square, playing the yellow triangle, everywhere. Futura, square corners. All of it in `ios/AndAgain/Design` | Kandinsky's shapes and colours, for an app that does three things |
 | Reminders | Local notifications, planned on device by `ReminderPlanner`; per person on shared tracks (a new member starts from the owner's) | No push server. Random between 9:00 and 20:00 unless changed (another window, a fixed time, some weekdays). iOS asks its question once, so it comes after the app has explained reminders. Tapping one opens the camera; random times are derived from a hash of (track, day), so they don't reshuffle on every launch. Today's reminder is cancelled once that day has at least one photo |
+| Camera from outside the app | A long press on the icon offers up to four tracks by name. On iOS 18 and later there is a button for the Lock Screen, Control Center and the Action button. While the phone is locked it opens `ios/LockedCamera`, which takes photos **without unlocking**; otherwise it opens the app's camera. iOS 17 has no such button, so there it is a Lock Screen widget that opens the app after Face ID | iOS runs the locked camera apart from the app: no network, no app storage, no earlier photos to line up with. It gets the tracks' names, guides and last days as the intent's context (4 KB). Each photo is saved the moment it is taken; the app fetches it the next time it opens, copies it to its own folder (`LoosePhotos`), and only then lets iOS delete it. A photo whose track is unknown or gone is never dropped: the app asks whose it is. Until the app is opened, that day's reminder can still come |
 | Guides | Per track: vertical center line + eye line + mouth line, set by dragging under Customize | Shown on the camera with an onion skin of the last frame |
 | Playback | Every photo in capture order, or **one per day** (the day's first well-aligned shot) for a steady rhythm | Only offered when some day has several photos |
 | Video | Made on the phone and shared from there: speed, one per day or every photo, the photos' own shape or 9:16, faces lined up or not, dates or not | Nothing is uploaded, and it costs the server nothing |
@@ -147,7 +148,8 @@ GitHub shows the button once the workflow is on `main`. Set up once:
 1. **App ID** (developer.apple.com → Identifiers): first register the iCloud container
    `iCloud.land.procrastination.and-again`, then the App ID `land.procrastination.and-again` with **iCloud**
    (CloudKit, with that container assigned), **Push Notifications**, **Sign in with Apple** and
-   **Associated Domains**.
+   **Associated Domains**. The two extensions have App IDs of their own, without any capability:
+   `land.procrastination.and-again.camera` and `land.procrastination.and-again.widgets`.
 2. **Storage in iCloud**: the schema is `ios/cloudkit-schema.ckdb`, and a test fails if the app saves a field it
    doesn't declare. TestFlight and App Store builds only see Production, so a photo saved to iCloud, the default
    storage, fails until the schema is there. To set it up or change it:
@@ -204,11 +206,13 @@ iPhone 17 Pro and in dark on an iPhone SE, and keeps the pictures as the `screen
   the app in the simulator. The live server accepts ChatGPT's and Gemini's way of identifying themselves, up to Apple's page, but
   **nobody has connected claude.ai, ChatGPT or Gemini yet**. An agent without a shell can look at pictures but can't
   build the video itself. The app and the website show the same prompt to paste; a test in AndAgainKit compares them.
-- **AndAgainKit**: 31 tests pass on Linux (Swift 6.4).
+- **AndAgainKit**: 46 tests pass on Linux (Swift 6.4).
 - **iOS app target**: run once in the simulator against a local server: new track, library import, upload,
   playback, video, connecting an agent, and iCloud signed out (the photo waits). On TestFlight since 28 December
   2026, where an iPhone 17 Pro signs in and takes photos. Saving to iCloud, Drive and push aren't confirmed on a
   real iPhone yet.
+- **Locked camera**: its screen and the way of a photo into its track are tested in the simulator, but the simulator
+  can't open it from a locked phone. That part **has not been tried on an iPhone yet**.
 - **Laravel Rust is a 0.x beta released Dec 1, 2026.** It's pinned to `=0.2.0` because 0.2.0 already
   broke 0.1.x APIs. Budget for upgrade churn.
 - Sharing limits: no ownership transfer (if the owner deletes their account, the shared track and everyone's photos

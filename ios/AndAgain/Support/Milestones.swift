@@ -15,6 +15,8 @@ struct Milestones: Codable, Equatable {
     /// Tracks whose photos also go to an album in Apple Photos. Optional, because a file written before this
     /// existed must still open.
     var albumCopies: Set<UUID>?
+    /// The tracks as they were last time, so that the camera opens at once and without a connection.
+    var cameraTracks: [CameraTrack]?
 
     private static let file = URL.applicationSupportDirectory.appending(path: "milestones.json")
 

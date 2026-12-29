@@ -4,6 +4,15 @@ extension UIApplication {
     var activeWindow: UIWindow? {
         connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     }
+
+    /// Back to the app's own screen. One that is just opening or closing has to finish first.
+    func closeSheets() async {
+        for _ in 0..<20 {
+            guard let root = activeWindow?.rootViewController, let sheet = root.presentedViewController else { return }
+            if !sheet.isBeingPresented && !sheet.isBeingDismissed { root.dismiss(animated: false) }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
 }
 
 /// Keeps the screen on during long work, which iOS would otherwise suspend. Uses can overlap.

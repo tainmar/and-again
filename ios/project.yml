@@ -20,8 +20,10 @@ targets:
   AndAgain:
     type: application
     platform: iOS
-    sources: [AndAgain]
+    sources: [AndAgain, Shared]
     dependencies:
+      - target: LockedCamera
+      - target: Widgets
       - package: AndAgainKit
       - package: Sentry
         product: Sentry
@@ -40,6 +42,42 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     scheme:
       testTargets: [AndAgainUITests]
+  # The camera on the Lock Screen. iOS runs it apart from the app, so it brings along what it shows.
+  LockedCamera:
+    type: extensionkit-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - LockedCamera
+      - Shared
+      - AndAgain/Capture/CameraController.swift
+      - AndAgain/Capture/GuidesOverlay.swift
+      - AndAgain/Capture/LockedCaptureView.swift
+      - AndAgain/Capture/TrackChips.swift
+      - AndAgain/Design
+    dependencies:
+      - package: AndAgainKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: land.procrastination.and-again.camera
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: LockedCamera/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+  # The button that opens it.
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    dependencies:
+      - package: AndAgainKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: land.procrastination.and-again.widgets
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
   # Needs its server: python3 AndAgainUITests/fake-server.py
   AndAgainUITests:
     type: bundle.ui-testing
