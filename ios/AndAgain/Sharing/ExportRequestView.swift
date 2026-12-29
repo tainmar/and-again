@@ -12,7 +12,7 @@ struct ExportRequestView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if let request {
                     switch request.status {
                     case .waitingForApproval: question(request)
@@ -27,8 +27,8 @@ struct ExportRequestView: View {
                     }
                 }
             }
+            .paperList()
             .navigationTitle("Photo request")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             }
@@ -39,7 +39,7 @@ struct ExportRequestView: View {
     private func question(_ request: ExportRequest) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text("“\(request.requestedBy)” is asking for photos").font(.title2.bold())
+                Text("“\(request.requestedBy)” is asking for photos").font(.heading)
                 Text("^[\(request.total) photo](inflect: true) of \(trackName(request))").foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)

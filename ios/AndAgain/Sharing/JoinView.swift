@@ -14,11 +14,11 @@ struct JoinView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if let preview {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Join \(preview.trackName)").font(.title2.bold())
+                            Text("Join \(preview.trackName)").font(.heading)
                             Text("\(preview.owner.displayName) invited you to add photos to this track. \(preview.membersCount) \(preview.membersCount == 1 ? "person is" : "people are") on it.")
                                 .foregroundStyle(.secondary)
                         }
@@ -47,8 +47,8 @@ struct JoinView: View {
                     Text(failure).foregroundStyle(.red)
                 }
             }
+            .paperList()
             .navigationTitle("Join a track")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }

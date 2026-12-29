@@ -8,7 +8,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if let user = model.user {
                     Section("Account") {
                         LabeledContent("Name", value: user.name.isEmpty ? "—" : user.name)
@@ -35,6 +35,7 @@ struct SettingsView: View {
                     Button("Delete account", role: .destructive) { confirmDelete = true }
                 }
             }
+            .paperList()
             .navigationTitle("Settings")
             .toolbar { Button("Done") { dismiss() } }
             .confirmationDialog("Delete your account?", isPresented: $confirmDelete) {
@@ -58,7 +59,7 @@ struct APIKeysView: View {
     @State private var name = "Claude"
 
     var body: some View {
-        Form {
+        List {
             if let newKey, let token = newKey.token {
                 Section {
                     LabeledContent("1. On claude.ai, open Customize › Connectors and add a custom connector.") {
@@ -93,7 +94,7 @@ struct APIKeysView: View {
                         VStack(alignment: .leading) {
                             Text(key.name)
                             Text("\(key.hint) · \(key.lastUsedAt.map { "used \($0.formatted(.relative(presentation: .named)))" } ?? "never used")")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.tiny).foregroundStyle(.secondary)
                         }
                     }
                     .onDelete { offsets in
@@ -106,6 +107,7 @@ struct APIKeysView: View {
                 }
             }
         }
+        .paperList()
         .navigationTitle("AI agents")
         .task { await load() }
     }

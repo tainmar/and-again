@@ -1,10 +1,14 @@
 import AndAgainKit
+import AVFoundation
 import SwiftUI
 
 /// Camera with the track's guides and an onion skin of the most recent frame, so today's photo
 /// lines up with yesterday's before alignment even has to fix it.
 struct CaptureView: View {
     let track: Track
+    /// The first photo is taken before there is a track to put it in, so it goes here instead: with nil
+    /// for "later", and whether it is a selfie.
+    var onFirstPhoto: (@MainActor (UIImage?, Bool) async -> Void)?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @StateObject private var camera = CameraController()
@@ -15,22 +19,16 @@ struct CaptureView: View {
     @State private var captured: UIImage?
     @State private var isSaving = false
 
+    private var isFirst: Bool { onFirstPhoto != nil }
+
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
             ZStack {
                 if let captured {
                     Image(uiImage: captured).resizable().scaledToFill()
                 } else if camera.accessDenied {
-                    ContentUnavailableView {
-                        Label("Camera access is off", systemImage: "camera.fill")
-                    } description: {
-                        Text("Allow camera access in Settings to take today's photo.")
-                    } actions: {
-                        Link("Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .background(.black)
-                    .environment(\.colorScheme, .dark)
+                    noAccess
                 } else {
                     CameraPreview(camera: camera)
                     if let ghost {
@@ -40,49 +38,35 @@ struct CaptureView: View {
                 if showGuides && !camera.accessDenied { GuidesOverlay(guides: track.guides) }
             }
             .aspectRatio(3 / 4, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .clipped()
+            Spacer(minLength: 0)
 
-            if captured == nil {
-                HStack {
-                    if ghost != nil {
-                        Image(systemName: "square.on.square.dashed")
-                            .accessibilityHidden(true)
-                        Slider(value: $ghostOpacity, in: 0...0.8)
-                            .accessibilityLabel("Previous photo overlay")
-                    } else {
-                        Spacer()
+            VStack(spacing: 20) {
+                if captured == nil {
+                    aids.frame(minHeight: 48)
+                    shutter
+                } else {
+                    Text(isFirst ? "Every photo after this one lines up with it." : "Keep this one?")
+                        .font(.text)
+                        .frame(minHeight: 48)
+                    HStack(spacing: 12) {
+                        Button("Retake") { captured = nil }
+                            .buttonStyle(.block(.chalk.opacity(0.18), text: .chalk))
+                        Button(isSaving ? "Saving…" : "Use photo") { save() }
+                            .buttonStyle(.block(.lensBlue, text: .chalk))
                     }
-                    Toggle(isOn: $showGuides) { Image(systemName: "grid") }
-                        .toggleStyle(.button)
-                        .accessibilityLabel("Guides")
-                }
-                .padding(.horizontal)
-
-                HStack(spacing: 48) {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.title2) }
-                        .accessibilityLabel("Close")
-                    Button {
-                        Task { captured = await camera.capture() }
-                    } label: {
-                        Circle().strokeBorder(.primary, lineWidth: 4).frame(width: 72, height: 72)
-                    }
-                    .disabled(!camera.isAuthorized || camera.isCapturing)
-                    .accessibilityLabel("Take photo")
-                    Button { camera.flip() } label: { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.title2) }
-                        .disabled(!camera.isAuthorized)
-                        .accessibilityLabel("Switch camera")
-                }
-            } else {
-                HStack(spacing: 24) {
-                    Button("Retake") { captured = nil }
-                        .buttonStyle(.bordered)
-                    Button(isSaving ? "Saving…" : "Use photo") { save() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(isSaving)
+                    .disabled(isSaving)
+                    .frame(height: 88)
                 }
             }
+            .padding(20)
         }
-        .padding()
+        .foregroundStyle(Color.chalk)
+        .tint(.chalk)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.coal)
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
         .task {
             await camera.start()
             if let last = model.photos[track.id]?.last {
@@ -92,13 +76,98 @@ struct CaptureView: View {
         .onDisappear { camera.stop() }
     }
 
+    private var noAccess: some View {
+        VStack(spacing: 16) {
+            Text("The camera is off").font(.heading).textCase(.lowercase)
+            Text("Allow it in Settings to take today’s photo.").font(.text)
+            Link("Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
+                .font(.strong).underline()
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+    }
+
+    /// The first time there is nothing to line up with yet, so the lines need a word.
+    @ViewBuilder
+    private var aids: some View {
+        if isFirst {
+            Text("Eyes on the top line, mouth on the other.").font(.text).multilineTextAlignment(.center)
+        } else {
+            HStack(spacing: 12) {
+                if ghost != nil {
+                    Image(systemName: "square.on.square.dashed").accessibilityHidden(true)
+                    Slider(value: $ghostOpacity, in: 0...0.8).accessibilityLabel("Previous photo overlay")
+                } else {
+                    Spacer()
+                }
+                Button { showGuides.toggle() } label: {
+                    Image(systemName: "grid")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(showGuides ? Color.coal : .chalk)
+                        .frame(width: 48, height: 48)
+                        .background(showGuides ? Color.chalk : .clear)
+                        .border(Color.chalk, width: 2)
+                }
+                .buttonStyle(.tile)
+                .accessibilityLabel("Guides")
+                .accessibilityAddTraits(showGuides ? .isSelected : [])
+            }
+        }
+    }
+
+    private var shutter: some View {
+        HStack {
+            Button { close() } label: {
+                Group {
+                    if isFirst { Text("Later").font(.strong) } else { Image(systemName: "xmark").font(.system(size: 22, weight: .bold)) }
+                }
+                .frame(width: 72, height: 72)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(isFirst ? "Later" : "Close")
+            .disabled(isSaving)
+            Spacer()
+            Button { Task { captured = await takePhoto() } } label: { Lens().frame(width: 88) }
+                .buttonStyle(.tile)
+                .disabled(!camera.isAuthorized || camera.isCapturing)
+                .opacity(camera.isAuthorized ? 1 : 0.35)
+                .accessibilityLabel("Take photo")
+            Spacer()
+            Button { camera.flip() } label: {
+                Image(systemName: "arrow.triangle.2.circlepath.camera.fill").font(.system(size: 24))
+                    .frame(width: 72, height: 72)
+                    .contentShape(Rectangle())
+            }
+            .disabled(!camera.isAuthorized)
+            .accessibilityLabel("Switch camera")
+        }
+    }
+
+    private func takePhoto() async -> UIImage? {
+        #if targetEnvironment(simulator)
+        PaperFace.photo(Int.random(in: 0..<PaperFace.count))
+        #else
+        await camera.capture()
+        #endif
+    }
+
+    private func close() {
+        guard let onFirstPhoto else { return dismiss() }
+        isSaving = true
+        Task { await onFirstPhoto(nil, true) }
+    }
+
     private func save() {
         guard let captured else { return }
         isSaving = true
         Task {
-            await model.capture(captured, for: track, source: .camera)
-            isSaving = false
-            dismiss()
+            if let onFirstPhoto {
+                await onFirstPhoto(captured, camera.position == .front)
+            } else {
+                await model.capture(captured, for: track, source: .camera)
+                isSaving = false
+                dismiss()
+            }
         }
     }
 }

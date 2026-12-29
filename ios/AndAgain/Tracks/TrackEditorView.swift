@@ -8,6 +8,7 @@ struct TrackEditorView: View {
     @State private var confirmDelete = false
     @State private var isSaving = false
     @State private var latest: UIImage?
+    @State private var isCustomizing = false
 
     private var saved: Track? { model.tracks.first { $0.id == track.id } }
     private var isNew: Bool { saved == nil }
@@ -16,12 +17,12 @@ struct TrackEditorView: View {
     /// side have none. Sharing uploads them first.
     private var isStorageFixed: Bool {
         guard let saved else { return false }
-        return saved.isShared || (saved.storage != .andAgainCloud && model.photos[saved.id]?.isEmpty == false)
+        return saved.isShared || (saved.storage != .andAgainCloud && model.hasStoredPhotos(in: saved))
     }
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 if !track.isOwner, let owner = track.owner {
                     Section {
                         Text("\(owner.displayName) owns this track. Your reminder and alerts below are yours alone.")
@@ -31,7 +32,7 @@ struct TrackEditorView: View {
 
                 if track.isOwner {
                     Section {
-                        TextField("Name", text: $track.name)
+                        TextField("Name", text: $track.name).font(.heading)
                         Picker("Who", selection: $track.subject) {
                             Text("Person").tag(Subject.person)
                             Text("Pet").tag(Subject.pet)
@@ -43,52 +44,14 @@ struct TrackEditorView: View {
                     }
                 }
 
-                Section("Reminder") {
-                    Picker("Remind me", selection: $track.reminder.mode) {
-                        Text("Off").tag(ReminderMode.off)
-                        Text("Same time").tag(ReminderMode.fixed)
-                        Text("Random time").tag(ReminderMode.random)
-                    }
-                    .pickerStyle(.segmented)
-                    .onChange(of: track.reminder.mode) { track.reminder.fillInTimes() }
-
-                    switch track.reminder.mode {
-                    case .off:
-                        EmptyView()
-                    case .fixed:
-                        TimeField(title: "At", value: $track.reminder.at)
-                    case .random:
-                        TimeField(title: "Between", value: $track.reminder.from)
-                        TimeField(title: "And", value: $track.reminder.until)
-                    }
-
-                    if track.reminder.mode != .off {
-                        WeekdayPicker(weekdays: $track.reminder.weekdays)
-                    }
-                }
-
-                if track.isShared {
+                if isNew && !isCustomizing {
                     Section {
-                        Toggle("Alert me when someone adds a photo", isOn: $track.notifyNewPhotos)
+                        Button("Customize") { withAnimation { isCustomizing = true } }
                     } footer: {
-                        Text("Either way, once anyone on the track takes today's photo, your reminder for today is skipped.")
+                        Text("\(track.reminder.text). Photos in your iCloud. You can change both now or later.")
                     }
-                }
-
-                if track.isOwner {
-                    Section {
-                        Picker("Keep photos in", selection: $track.storage) {
-                            Text("iCloud").tag(StorageKind.icloud)
-                            Text("Apple Photos").tag(StorageKind.photos)
-                            if Config.googleClientID != nil || track.storage == .googleDrive {
-                                Text("Google Drive").tag(StorageKind.googleDrive)
-                            }
-                            Text("and-again Cloud").tag(StorageKind.andAgainCloud)
-                        }
-                        .disabled(isStorageFixed)
-                    } footer: {
-                        Text(storageFooter)
-                    }
+                } else {
+                    settings
                 }
 
                 if !isNew && track.isOwner {
@@ -107,6 +70,7 @@ struct TrackEditorView: View {
                     }
                 }
             }
+            .paperList()
             .navigationTitle(isNew ? "New track" : track.isOwner ? track.name : "Your settings")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -135,6 +99,52 @@ struct TrackEditorView: View {
                 Text(track.isShared
                      ? "It disappears for everyone on it. You can restore it from Settings › Recently deleted for 7 days."
                      : "You can restore it from Settings › Recently deleted for 7 days. Photos saved to Apple Photos, iCloud or Drive stay there either way.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var settings: some View {
+        Section("Reminder") {
+            BlockPicker("Remind me", selection: $track.reminder.mode, [(.random, "Random time"), (.fixed, "Same time"), (.off, "Off")])
+                .onChange(of: track.reminder.mode) { track.reminder.fillInTimes() }
+
+            switch track.reminder.mode {
+            case .off:
+                EmptyView()
+            case .fixed:
+                TimeField(title: "At", value: $track.reminder.at)
+            case .random:
+                TimeField(title: "Between", value: $track.reminder.from)
+                TimeField(title: "And", value: $track.reminder.until)
+            }
+
+            if track.reminder.mode != .off {
+                WeekdayPicker(weekdays: $track.reminder.weekdays)
+            }
+        }
+
+        if track.isShared {
+            Section {
+                Toggle("Alert me when someone adds a photo", isOn: $track.notifyNewPhotos)
+            } footer: {
+                Text("Either way, once anyone on the track takes today's photo, your reminder for today is skipped.")
+            }
+        }
+
+        if track.isOwner {
+            Section {
+                Picker("Keep photos in", selection: $track.storage) {
+                    Text("iCloud").tag(StorageKind.icloud)
+                    Text("Apple Photos").tag(StorageKind.photos)
+                    if Config.googleClientID != nil || track.storage == .googleDrive {
+                        Text("Google Drive").tag(StorageKind.googleDrive)
+                    }
+                    Text("and-again Cloud").tag(StorageKind.andAgainCloud)
+                }
+                .disabled(isStorageFixed)
+            } footer: {
+                Text(storageFooter)
             }
         }
     }
@@ -175,17 +185,22 @@ private struct TimeField: View {
 
 private struct WeekdayPicker: View {
     @Binding var weekdays: [Int]
-    private let symbols = ["M", "T", "W", "T", "F", "S", "S"]
 
     var body: some View {
-        HStack {
+        HStack(spacing: 4) {
             ForEach(1...7, id: \.self) { day in
                 let isOn = weekdays.isEmpty || weekdays.contains(day)
-                Button(symbols[day - 1]) { toggle(day) }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(isOn ? Color.accentColor.opacity(0.2) : .clear, in: Circle())
-                    .buttonStyle(.plain)
+                Button { toggle(day) } label: {
+                    Text(Calendar.current.veryShortStandaloneWeekdaySymbols[day % 7])
+                        .font(.strong)
+                        .foregroundStyle(isOn ? Color.chalk : .ink)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(isOn ? Color.frameRed : .clear)
+                        .overlay { Rectangle().strokeBorder(isOn ? Color.frameRed : .ink, lineWidth: 2) }
+                }
+                .buttonStyle(.tile)
+                .accessibilityLabel(Calendar.current.standaloneWeekdaySymbols[day % 7])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
     }

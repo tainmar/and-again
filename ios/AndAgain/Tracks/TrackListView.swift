@@ -1,82 +1,57 @@
 import AndAgainKit
 import SwiftUI
 
+/// The home screen from the second track on.
 struct TrackListView: View {
+    let actions: HomeActions
     @Environment(AppModel.self) private var model
-    @State private var editing: Track?
-    @State private var showSettings = false
-    @State private var joining = false
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack {
-            List {
-                ForEach(model.exportRequests) { request in
-                    Button { model.reviewedRequest = request } label: {
-                        Label(title(of: request), systemImage: "sparkles")
-                    }
-                }
-                ForEach(model.tracks) { track in
-                    NavigationLink(value: track.id) { TrackRow(track: track) }
-                }
-            }
-            .overlay {
-                if model.tracks.isEmpty && !model.isSyncing {
-                    ContentUnavailableView {
-                        Label("No tracks yet", systemImage: "person.crop.square")
-                    } description: {
-                        Text("Make one for you, a kid, the dog…")
-                    } actions: {
-                        Button("New track") { editing = Track(name: "") }.buttonStyle(.borderedProminent)
-                    }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if model.pendingUploads > 0 {
-                    Button { Task { await model.sync() } } label: {
-                        Label(
-                            model.pendingUploads == 1 ? "1 photo waiting to upload" : "\(model.pendingUploads) photos waiting to upload",
-                            systemImage: "arrow.triangle.2.circlepath.icloud"
-                        )
-                        .font(.footnote)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.thinMaterial, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Tries again now")
-                    .padding(.bottom, 8)
-                }
-            }
-            .navigationTitle("and-again")
-            .navigationDestination(for: UUID.self) { id in
-                if let track = model.tracks.first(where: { $0.id == id }) {
-                    TrackDetailView(track: track)
-                } else {
-                    ContentUnavailableView("This track is no longer here", systemImage: "person.crop.square")
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
+        ScrollView {
+            VStack(spacing: 0) {
+                HomeHeader {
+                    Button { actions.show(.settings) } label: { HeaderIcon(systemName: "gearshape.fill") }
+                        .accessibilityLabel("Settings")
                     Menu {
-                        Button { editing = Track(name: "", position: model.tracks.count) } label: {
-                            Label("New track", systemImage: "plus")
-                        }
-                        Button { joining = true } label: {
-                            Label("Join with a code", systemImage: "person.2")
-                        }
-                    } label: { Image(systemName: "plus") }
+                        Button("New track", systemImage: "plus") { actions.show(.newTrack) }
+                        Button("Join with a code", systemImage: "person.2") { actions.show(.join) }
+                    } label: { HeaderIcon(systemName: "plus") }
+                        .accessibilityLabel("Add")
                 }
+                ExportRequestRows()
+                Rule()
+                ForEach(model.tracks) { track in
+                    TrackRow(track: track)
+                    Rule()
+                }
+                RemindersOffRow().padding(.top, 16)
             }
-            .refreshable { await model.sync() }
-            .sheet(item: $editing) { track in TrackEditorView(track: track) }
-            .sheet(isPresented: $showSettings) { SettingsView() }
-            .sheet(isPresented: $joining) { JoinView(code: nil) }
-            .sheet(item: $model.pendingInvite) { code in JoinView(code: code) }
-            .sheet(item: $model.reviewedRequest) { request in ExportRequestView(requestID: request.id) }
+        }
+        .refreshable { await model.sync() }
+    }
+}
+
+/// A thick line from edge to edge.
+struct Rule: View {
+    var body: some View { Rectangle().fill(Color.ink).frame(height: 3).accessibilityHidden(true) }
+}
+
+/// Agents waiting for an answer, or being sent photos.
+struct ExportRequestRows: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ForEach(model.exportRequests) { request in
+            Button { model.reviewedRequest = request } label: {
+                Text(title(of: request))
+                    .font(.strong)
+                    .foregroundStyle(Color.coal)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .background(Color.playYellow)
+            }
+            .buttonStyle(.tile)
         }
     }
 
@@ -85,6 +60,35 @@ struct TrackListView: View {
         case .waitingForApproval: "“\(request.requestedBy)” is asking for photos"
         case .copying: "Sending photos to “\(request.requestedBy)”"
         default: "“\(request.requestedBy)” can download your photos"
+        }
+    }
+}
+
+/// Only there when someone wants reminders that iOS holds back.
+struct RemindersOffRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if model.reminderPermission != nil, !model.remindersAreAllowed, model.tracks.contains(where: { $0.reminder.mode != .off }) {
+            Button {
+                if model.reminderPermission == .denied {
+                    openURL(URL(string: UIApplication.openNotificationSettingsURLString)!)
+                } else {
+                    Task { await model.allowReminders() }
+                }
+            } label: {
+                HStack {
+                    Text("Reminders are off")
+                    Spacer()
+                    Text("Turn on").font(.strong).underline()
+                }
+                .font(.text)
+                .foregroundStyle(Color.ink)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+            }
+            .buttonStyle(.tile)
         }
     }
 }
@@ -98,29 +102,47 @@ private struct TrackRow: View {
         let photos = model.photos[track.id] ?? []
         let takenToday = model.hasPhoto(in: track, on: model.today(for: track))
 
-        HStack(spacing: 12) {
-            Group {
-                if let thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFill()
-                } else {
-                    Color.secondary.opacity(0.2)
+        HStack(spacing: 0) {
+            NavigationLink(value: track.id) {
+                HStack(spacing: 16) {
+                    Color.ink.opacity(0.1)
+                        .overlay {
+                            if let thumbnail { Image(uiImage: thumbnail).resizable().scaledToFill() } else { Mark().padding(18) }
+                        }
+                        .frame(width: 84, height: 112)
+                        .clipped()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.name).font(.heading).lineLimit(2).minimumScaleFactor(0.7)
+                        HStack(spacing: 6) {
+                            Text("^[\(photos.count) photo](inflect: true)")
+                            if track.isShared { Image(systemName: "person.2.fill").accessibilityLabel("Shared") }
+                        }
+                        .font(.small)
+                        .foregroundStyle(Color.softInk)
+                    }
+                    Spacer(minLength: 0)
                 }
+                .foregroundStyle(Color.ink)
+                .multilineTextAlignment(.leading)
             }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .buttonStyle(.tile)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(track.name).font(.headline)
-                    if track.isShared {
-                        Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary)
+            Button { model.camera = track } label: {
+                Group {
+                    if takenToday {
+                        Rectangle().fill(Color.frameRed)
+                            .overlay { Image(systemName: "checkmark").font(.system(size: 22, weight: .black)).foregroundStyle(Color.chalk) }
+                    } else {
+                        Lens()
+                            .overlay { Circle().strokeBorder(Color.ink, lineWidth: 2) }
                     }
                 }
-                Text("^[\(photos.count) photo](inflect: true)").font(.subheadline).foregroundStyle(.secondary)
+                .frame(width: 56, height: 56)
+                .padding(.horizontal, 20)
+                .frame(maxHeight: .infinity)
             }
-            Spacer()
-            Image(systemName: takenToday ? "checkmark.circle.fill" : "circle.dashed")
-                .foregroundStyle(takenToday ? .green : .secondary)
+            .buttonStyle(.tile)
+            .accessibilityLabel(takenToday ? "Taken today. Take another of \(track.name)" : "Take today’s photo of \(track.name)")
         }
         .task(id: photos.last?.id) {
             if let last = photos.last { thumbnail = await model.thumbnail(for: last, in: track) }

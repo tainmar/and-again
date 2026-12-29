@@ -13,6 +13,10 @@ struct PendingCapture: Codable, Identifiable {
     /// Set once the pixels are in the track's own storage (Photos, iCloud, Drive).
     var deviceRef: String?
 
+    var photo: Photo {
+        Photo(id: id, trackId: track, takenOn: day, capturedAt: capturedAt, source: source)
+    }
+
     /// The track is gone, this person left it, the ID belongs to another track, or the server says
     /// the request itself is invalid. Retrying can't change any of those answers.
     static func refusedForGood(_ status: Int) -> Bool {

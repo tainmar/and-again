@@ -34,7 +34,7 @@ struct ShareTrackView: View {
                             if member.user.id == model.user?.id { Text("(you)").foregroundStyle(.secondary) }
                             Spacer()
                             Text(member.role == .owner ? "Owner" : "Can add photos")
-                                .font(.caption)
+                                .font(.tiny)
                                 .foregroundStyle(.secondary)
                         }
                         .swipeActions {
@@ -53,8 +53,8 @@ struct ShareTrackView: View {
                     }
                 }
             }
+            .paperList()
             .navigationTitle("Share \(current.name)")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }

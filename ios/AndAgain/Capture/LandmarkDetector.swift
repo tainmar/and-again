@@ -20,6 +20,12 @@ enum LandmarkDetector {
         }.value
     }
 
+    /// What the first photo of a track shows. A person, unless there is clearly a cat or a dog and no face.
+    static func subject(of image: UIImage) async -> Subject {
+        if await detect(in: image, subject: .person) != nil { return .person }
+        return await detect(in: image, subject: .pet) != nil ? .pet : .person
+    }
+
     private static func face(_ image: CGImage, _ orientation: CGImagePropertyOrientation) throws -> Alignment? {
         let request = VNDetectFaceLandmarksRequest()
         try VNImageRequestHandler(cgImage: image, orientation: orientation).perform([request])

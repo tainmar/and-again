@@ -4,12 +4,10 @@ import UserNotifications
 /// Reminders are local notifications planned by `ReminderPlanner`: no push server, works offline.
 /// iOS caps pending notifications at 64, so each launch/foreground re-plans the next few days.
 enum NotificationScheduler {
+    private static let trackKey = "reminder_track"
+
     static func reschedule(tracks: [Track], takenDays: [UUID: Set<Day>], now: Date = Date()) async {
         let center = UNUserNotificationCenter.current()
-        // Asked when a track first needs it, not at sign-in. iOS shows the question only once...
-        if tracks.contains(where: { $0.reminder.mode != .off || $0.isShared }) {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
-        }
         center.removeAllPendingNotificationRequests()
 
         let days = ReminderPlanner.daysAhead(trackCount: tracks.count)
@@ -20,9 +18,11 @@ enum NotificationScheduler {
             )
             for fire in fires {
                 let content = UNMutableNotificationContent()
-                content.title = track.name
+                // With a single track, its name says nothing: "Me" was only ever our guess...
+                content.title = tracks.count == 1 ? "Today's photo" : track.name
                 content.body = prompt(for: track)
                 content.sound = .default
+                content.userInfo = [trackKey: track.id.uuidString]
                 content.threadIdentifier = track.id.uuidString
 
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.date.timeIntervalSince(now)), repeats: false)
@@ -30,6 +30,21 @@ enum NotificationScheduler {
                 try? await center.add(request)
             }
         }
+    }
+
+    /// iOS shows its question only once, so this comes after the app has said what reminders are for,
+    /// or when someone sets one up.
+    static func askPermission() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+    }
+
+    static func permission() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    /// The track to photograph when someone taps its reminder.
+    static func track(of notification: UNNotification) -> UUID? {
+        (notification.request.content.userInfo[trackKey] as? String).flatMap(UUID.init(uuidString:))
     }
 
     static func cancelAll() {
@@ -43,9 +58,9 @@ enum NotificationScheduler {
 
     private static func prompt(for track: Track) -> String {
         switch track.subject {
-        case .person: "Time for today's photo."
-        case .pet: "Find \(track.name) — it's photo time."
-        case .other: "Today's photo is waiting."
+        case .person: "Right here, right now. It takes ten seconds."
+        case .pet: "Find them, wherever they are. It takes ten seconds."
+        case .other: "Right now is a good time. It takes ten seconds."
         }
     }
 }

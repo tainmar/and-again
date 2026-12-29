@@ -11,11 +11,12 @@ struct AndAgainApp: App {
         WindowGroup {
             Group {
                 if model.isSignedIn {
-                    TrackListView()
+                    HomeView()
                 } else {
-                    SignInView()
+                    OnboardingView(milestones: model.milestones)
                 }
             }
+            .font(.text)
             .environment(model)
             .onAppear { delegate.model = model }
             // Universal Links (https://and-again.procrastination.land/join/...) and and-again://join/...
@@ -29,7 +30,9 @@ struct AndAgainApp: App {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.sync() } }
+            guard phase == .active else { return }
+            Task { await model.checkReminderPermission() }
+            Task { await model.sync() }
         }
     }
 }
