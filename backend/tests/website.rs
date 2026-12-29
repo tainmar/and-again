@@ -13,6 +13,8 @@ async fn the_home_page_says_the_app_is_coming_and_sets_no_cookie(app: Applicatio
         .assert_ok()
         .assert_see("Coming soon to the App Store")
         .assert_see("/api/mcp")
+        .assert_dont_see("API key")
+        .assert_dont_see("aak_")
         .assert_dont_see("{{")
         .assert_header_missing("set-cookie");
 

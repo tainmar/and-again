@@ -13,7 +13,7 @@
 <link rel="alternate" type="text/markdown" title="Guide for AI agents" href="/api/agents.md">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23191c22'/%3E%3Cellipse cx='20' cy='20' rx='9' ry='11' fill='%23e2b596'/%3E%3Cpath d='M10 17a10 9 0 0 1 20 0z' fill='%235e3a26'/%3E%3Cg stroke='%23ff4b5c' stroke-width='1.6' stroke-dasharray='4 2'%3E%3Cpath d='M20 2v36M2 21h36M2 27h36'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light dark;--red:#d7263d;--coral:#ff6473;--slate:#1c2129;--bg:light-dark(#fff,#13161b);--ink:light-dark(#191c22,#f2f1ef);--soft:light-dark(#5a606b,#a9afb9);--line:light-dark(#dddfe3,#333943)}
+:root{color-scheme:light dark;--red:#d7263d;--slate:#1c2129;--bg:light-dark(#fff,#13161b);--ink:light-dark(#191c22,#f2f1ef);--soft:light-dark(#5a606b,#a9afb9);--line:light-dark(#dddfe3,#333943)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
@@ -69,18 +69,10 @@ input[type=range]{flex:1;accent-color:#fff;height:44px;margin:0;cursor:pointer}
 .agents .big,.agents .soft{color:#b9bfc9}
 .asks{display:flex;flex-wrap:wrap;gap:12px;list-style:none;margin:30px 0 0;padding:0}
 .asks li{background:#fff;color:#191c22;padding:13px 20px;border-radius:22px 22px 22px 5px;font-weight:600}
-.way{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px 48px;padding:36px 0;border-top:1px solid #3a424e}
-.way:first-of-type{margin-top:48px}
-.way .soft{font-size:16px;margin-top:8px}
-ol{margin:0;padding-left:1.3em}
-li::marker{color:var(--coral);font-weight:700}
-ol li+li{margin-top:12px}
-.copy{display:flex;align-items:flex-start;gap:12px;margin:10px 0 2px;background:#10141a;border-radius:12px;padding:8px 8px 8px 16px}
-.copy code{flex:1;font:15px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;padding:7px 0}
-.copy button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:9px;background:#333c49;color:#fff;font:600 15px ui-rounded,system-ui,sans-serif;cursor:pointer}
-.can{display:grid;grid-template-columns:1fr 1fr;gap:28px 48px;border-top:1px solid #3a424e;padding-top:36px}
-.can ul{margin:12px 0 0;padding-left:1.1em;color:#d5d9df}
-.can li+li{margin-top:7px}
+.prompt{margin:44px 0 16px;background:#10141a;border-radius:18px;padding:clamp(18px,2.6vw,30px)}
+.prompt .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;margin-bottom:20px}
+.prompt button{min-height:48px;min-width:172px;padding:0 24px;border:0;border-radius:24px;background:#fff;color:#191c22;font:700 17px ui-rounded,system-ui,sans-serif;cursor:pointer}
+.prompt p{max-width:none;color:#d5d9df;font:15px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 
 .end{background:var(--red);color:#fff;text-align:center}
 .end .store{margin-top:28px}
@@ -89,7 +81,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:center}
 footer b{margin-right:auto;color:var(--ink)}
 footer a{display:inline-flex;align-items:center;min-height:44px}
 
-@media(max-width:820px){.lead,.three{grid-template-columns:minmax(0,1fr)}.way,.homes div,.can{grid-template-columns:minmax(0,1fr)}nav b{flex:1 0 100%}nav{gap:0 22px}}
+@media(max-width:820px){.lead,.three,.homes div{grid-template-columns:minmax(0,1fr)}nav b{flex:1 0 100%}nav{gap:0 22px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.switch input::before{transition:none}}
 </style>
 </head>
@@ -133,55 +125,33 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 <section class="band" id="photos" style="padding-top:0"><div class="in">
 <h2>You choose where the photos live</h2>
 <dl class="homes">
-<div><dt>iCloud</dt><dd>The usual choice. The photos go to your own private iCloud space and follow you to a new iPhone. We never receive them.</dd></div>
-<div><dt>Apple Photos</dt><dd>They sit in an album in your photo library, next to all the others. We never receive them either.</dd></div>
+<div><dt>iCloud</dt><dd>The usual choice. They take room in your iCloud storage and follow you to a new iPhone.</dd></div>
+<div><dt>Apple Photos</dt><dd>They sit in an album in your photo library, next to all the others.</dd></div>
 <div><dt>and-again Cloud</dt><dd>They are stored on our servers in Amsterdam. Shared tracks need this one, so that everyone can add photos.</dd></div>
 </dl>
-<p class="after">Whatever you choose, our server keeps the list: which days have a photo, your notes, and where the eyes are. Delete your account and it all goes. If you let an agent have some photos, copies pass through our server, which erases them after 24 hours.</p>
+<p class="after">With iCloud or Apple Photos, your pictures pass through our server only when you use an agent, and we don't keep them.</p>
 </div></section>
 
 <section class="band agents" id="agents"><div class="in">
 <h2>Your AI agent can help</h2>
-<p class="big">Connect Claude, or any agent that speaks MCP. It can look at your photos, make a video its own way, or add the ones you took before and-again.</p>
+<p class="big">It can look at your photos, make a video its own way, or add the ones you took before and-again.</p>
 <ul class="asks">
 <li>Compare Rex's first photo with today's</li>
 <li>Make a video of her first year, with music</li>
 <li>Add my old photos of Léa from this folder</li>
 </ul>
 
-<div class="way">
-<div><h3>Claude</h3><p class="soft">On claude.ai. Good for looking at photos and talking about them.</p></div>
-<ol>
-<li>In and-again, open Settings, then <b>Connect an AI agent</b>, and tap <b>Connect Claude</b>. It shows a password, once.</li>
-<li>On claude.ai, open <b>Customize</b>, then <b>Connectors</b>, and add a custom connector with this address:
-<div class="copy"><code>{{host}}/api/mcp</code><button type="button">Copy</button></div></li>
-<li>Choose <b>API key</b> to sign in, send it as <b>Authorization (no prefix)</b>, and paste the password.</li>
-<li>Ask Claude something about your track.</li>
-</ol>
-</div>
+<div class="prompt">
+<div class="top"><h3>Paste this into your agent</h3><button type="button" id="copy">Copy the prompt</button></div>
+<p id="prompt">Connect to and-again, the app where I take a photo a day, and help me with my photos.
 
-<div class="way">
-<div><h3>Claude Code</h3><p class="soft">On your computer. It can also build videos and add old photos from your files.</p></div>
-<ol>
-<li>Get the password from the app, as above. It is the part that starts with <b>aak_</b>.</li>
-<li>Run this, with your password in it:
-<div class="copy"><code>claude mcp add --transport http and-again {{host}}/api/mcp --header "Authorization: Bearer aak_..."</code><button type="button">Copy</button></div></li>
-<li>To add old photos, tap <b>Share instructions to add old photos</b> in the app and send them to Claude Code.</li>
-</ol>
+1. Add this remote MCP server under the name and-again: {{host}}/api/mcp
+If you can't add it yourself, tell me where to add it in your settings, step by step.
+2. It uses OAuth. Open the sign-in page for me, and wait until I have signed in.
+3. Read {{host}}/api/agents.md to learn what you can do.
+4. List my tracks, then ask me what I'd like: look at some photos, make a video, or add old ones.</p>
 </div>
-
-<div class="way">
-<div><h3>Another agent</h3><p class="soft">Anything that connects to a remote MCP server and can send a header.</p></div>
-<ol>
-<li>Give it the same address, and the header <b>Authorization</b> with the password you copied in the app.</li>
-<li>Have it read <a href="/api/agents.md">the guide written for agents</a>. It covers the tools, and how to add photos.</li>
-</ol>
-</div>
-
-<div class="can">
-<div><h3>It can</h3><ul><li>See your tracks and photos</li><li>Create a track and add photos</li><li>Ask for a copy of the photos, to make a video</li></ul></div>
-<div><h3>It can't</h3><ul><li>Delete anything or change your settings</li><li>Get photos off your phone until you say yes there</li><li>Keep its access once you disconnect it in the app</li></ul></div>
-</div>
+<p class="soft">Works with Claude, ChatGPT, Cursor and any other agent that connects to remote MCP servers.</p>
 </div></section>
 
 <section class="band end"><div class="in">
@@ -250,11 +220,11 @@ $('strip').innerHTML = Array.from({ length: 16 }, (_, i) => photo(Math.round(i *
 show();
 run(!matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-for (const button of document.querySelectorAll('.copy button')) button.onclick = async () => {
-  const code = button.previousElementSibling;
-  try { await navigator.clipboard.writeText(code.textContent); button.textContent = 'Copied'; }
-  catch { getSelection().selectAllChildren(code); button.textContent = 'Selected'; }
-  setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+const copy = $('copy');
+copy.onclick = async () => {
+  try { await navigator.clipboard.writeText($('prompt').textContent); copy.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('prompt')); copy.textContent = 'Selected'; }
+  setTimeout(() => { copy.textContent = 'Copy the prompt'; }, 1800);
 };
 }
 </script>
