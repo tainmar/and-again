@@ -29,7 +29,7 @@ jobs:
     # The app itself: generate the project, then compile it for the simulator, without signing. Release
     # matters on its own: it compiles the #if !DEBUG paths. `screens` compiles Debug.
     app:
-        runs-on: macos-26
+        runs-on: xcode-27
         timeout-minutes: 40
         defaults:
             run:
@@ -61,8 +61,8 @@ jobs:
     # Compiles Debug, then walks through the first run and the main screens in the simulator, against a
     # fake server. The pictures are the "screens" artifact of the run: the way to see the app without a Mac.
     screens:
-        runs-on: macos-26
-        timeout-minutes: 40
+        runs-on: xcode-27
+        timeout-minutes: 60
         defaults:
             run:
                 working-directory: ios
@@ -94,6 +94,8 @@ jobs:
                   walk "iPhone 17 Pro" light
                   # The smallest iPhone that runs this iOS, where everything is the tightest fit.
                   walk "iPhone SE (3rd generation)" dark
+                  # Folds, and ignores that the app is portrait-only.
+                  walk "iPhone Duo" light
                   grep -E '(error|warning): |Test Case|Executed|^Screen ' build.log | awk '!seen[$0]++' || true
                   exit $status
             - name: Collect the pictures
