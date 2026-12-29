@@ -258,7 +258,7 @@ async fn ensure_storage_can_change(track: &Track, to: Storage) -> laravel::Resul
     if !to.is_on_server() && contributors(track).await? > 0 {
         laravel::abort!(
             422,
-            "Shared tracks stay on and-again Cloud. Remove the other members first."
+            "Shared tracks stay on & again Cloud. Remove the other members first."
         );
     }
     Ok(())

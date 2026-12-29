@@ -123,7 +123,7 @@ pub fn all() -> Vec<Tool> {
         tool::<ExportPhotos>(
             "export_photos",
             "Export photos",
-            "Prepare a track's pictures for download, for example to make a timelapse video. If they live on the person's phone, this sends a request they must approve in the and-again app. The export is erased after 24 hours. Follow with get_export.",
+            "Prepare a track's pictures for download, for example to make a timelapse video. If they live on the person's phone, this sends a request they must approve in the & again app. The export is erased after 24 hours. Follow with get_export.",
             false,
         ),
         tool::<GetExport>(
@@ -192,7 +192,7 @@ pub async fn call(agent: &Agent, request: CallToolRequestParams) -> Result<CallT
             400..=499 => error.to_string(),
             _ => {
                 tracing::error!(%error, tool = %request.name, "MCP tool failed");
-                "and-again had a problem. Try again in a minute.".to_owned()
+                "& again had a problem. Try again in a minute.".to_owned()
             }
         };
         Ok(CallToolResult::error(vec![ContentBlock::text(message)]))
@@ -227,7 +227,7 @@ async fn list_tracks(agent: &Agent) -> laravel::Result<CallToolResult> {
                 "pictures": if track.storage.is_on_server() {
                     "available now"
                 } else {
-                    "on the person's phone: exporting needs their approval in the and-again app"
+                    "on the person's phone: exporting needs their approval in the & again app"
                 },
             })
         })
@@ -351,7 +351,7 @@ async fn add_photos(agent: &Agent, input: AddPhotos) -> laravel::Result<CallTool
         "track": track.name,
         "upload_url": url,
         "expires_in_hours": LIFETIME_HOURS,
-        "next_step": "Send one picture per request, at most 2 at a time: curl -fsS -H 'Accept: application/json' -F photo=@IMG_2041.HEIC -F taken_on=2016-05-01 -F captured_at=2016-05-01T08:14:00Z -F id=UUID 'UPLOAD_URL'. JPEG, PNG, WebP or HEIC, 20 MB at most. taken_on is required: the calendar day in the photo's local time, from EXIF DateTimeOriginal and not from the file's date. captured_at is the exact moment and keeps a day's photos in order. id is a UUID you derive from the file (a UUIDv5 of its path), so that sending it again never makes a duplicate. No need to crop or align. On 429, wait for Retry-After. The link works for anyone, so share it with nobody; when it expires, call add_photos again. Afterwards, tell the person to open the and-again app once, so that it can put the photos in their storage. If you can't run commands, tell the person to do this from an agent on their computer, such as Claude Code.",
+        "next_step": "Send one picture per request, at most 2 at a time: curl -fsS -H 'Accept: application/json' -F photo=@IMG_2041.HEIC -F taken_on=2016-05-01 -F captured_at=2016-05-01T08:14:00Z -F id=UUID 'UPLOAD_URL'. JPEG, PNG, WebP or HEIC, 20 MB at most. taken_on is required: the calendar day in the photo's local time, from EXIF DateTimeOriginal and not from the file's date. captured_at is the exact moment and keeps a day's photos in order. id is a UUID you derive from the file (a UUIDv5 of its path), so that sending it again never makes a duplicate. No need to crop or align. On 429, wait for Retry-After. The link works for anyone, so share it with nobody; when it expires, call add_photos again. Afterwards, tell the person to open the & again app once, so that it can put the photos in their storage. If you can't run commands, tell the person to do this from an agent on their computer, such as Claude Code.",
     }))
 }
 
@@ -372,10 +372,10 @@ async fn describe(export: Export, track: &Track) -> laravel::Result<CallToolResu
 
     answer["next_step"] = match status {
         ExportStatus::WaitingForApproval => json!(
-            "Tell the person to open the and-again app on their phone and approve the request. Then call get_export again when they say it is done; don't poll."
+            "Tell the person to open the & again app on their phone and approve the request. Then call get_export again when they say it is done; don't poll."
         ),
         ExportStatus::Copying => json!(
-            "The phone is sending the pictures. Ask the person to keep the and-again app open, then call get_export again in a minute."
+            "The phone is sending the pictures. Ask the person to keep the & again app open, then call get_export again in a minute."
         ),
         ExportStatus::Declined => json!("The person declined. Don't ask again unless they tell you to."),
         ExportStatus::Expired => json!("This export was erased. Call export_photos again if it is still needed."),
@@ -394,7 +394,7 @@ async fn describe(export: Export, track: &Track) -> laravel::Result<CallToolResu
             }
             answer["zips"] = json!(zips);
             json!(
-                "Download every zip and unpack them all into one folder. For each: curl -fsSo part.zip 'URL' && python3 -m zipfile -e part.zip and-again. photos.json lists the pictures in order, for whatever you want to do with them. To make the aligned video: python3 and-again/make-video.py -o timelapse.mp4 (needs ffmpeg and Pillow; see --help for speed, size, dates and music). The links work for anyone, so share them with nobody but the person. If you can't run commands, give the person the links, or tell them the and-again app makes the same video from the track's player."
+                "Download every zip and unpack them all into one folder. For each: curl -fsSo part.zip 'URL' && python3 -m zipfile -e part.zip and-again. photos.json lists the pictures in order, for whatever you want to do with them. To make the aligned video: python3 and-again/make-video.py -o timelapse.mp4 (needs ffmpeg and Pillow; see --help for speed, size, dates and music). The links work for anyone, so share them with nobody but the person. If you can't run commands, give the person the links, or tell them the & again app makes the same video from the track's player."
             )
         }
     };

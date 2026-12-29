@@ -21,7 +21,7 @@ enum PhotoStoreError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notAuthorized(let what): "and-again needs access to \(what)."
+        case .notAuthorized(let what): "& again needs access to \(what)."
         case .notFound: "That photo is no longer in its storage."
         case .notConfigured(let what): "\(what) isn't configured in this build."
         case .unreachable(let what): "\(what) can't be reached right now."
@@ -51,7 +51,7 @@ struct AndAgainCloudStore: PhotoStore {
         switch (response as? HTTPURLResponse)?.statusCode {
         case 200: return data
         case 404: throw PhotoStoreError.notFound
-        default: throw PhotoStoreError.unreachable("and-again Cloud") // Most often an expired link.
+        default: throw PhotoStoreError.unreachable("& again Cloud") // Most often an expired link.
         }
     }
 

@@ -58,7 +58,7 @@ struct TrackDetailView: View {
         }
         .background(Color.paper)
         .refreshable { await model.sync() }
-        .navigationTitle(home == nil ? track.name : "and-again")
+        .navigationTitle(home == nil ? track.name : "& again")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if home == nil { menu } }
         .sheet(isPresented: $editing) { TrackEditorView(track: track) }
@@ -70,7 +70,7 @@ struct TrackDetailView: View {
         } message: { _ in
             Text(track.storage == .andAgainCloud
                  ? "You can restore it from Settings › Recently deleted for 7 days."
-                 : "It is also deleted from where this track keeps its photos. and-again can't bring it back.")
+                 : "It is also deleted from where this track keeps its photos. & again can't bring it back.")
         }
         .task(id: track.membersCount) {
             if track.isShared { await model.loadMembers(of: track) }

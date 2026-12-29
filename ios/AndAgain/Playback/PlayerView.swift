@@ -77,7 +77,7 @@ struct PlayerView: View {
             }
 
             if let videoProgress {
-                ProgressView(value: videoProgress) { Text("Making the video… Keep and-again open.") }
+                ProgressView(value: videoProgress) { Text("Making the video… Keep the app open.") }
                     .tint(.frameRed)
                     .frame(minHeight: 56)
             } else if let video {

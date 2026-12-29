@@ -4,13 +4,13 @@ import UIKit
 enum VideoExporter {
     enum ExportError: LocalizedError {
         case writerFailed
-        var errorDescription: String? { "The video couldn't be made. Keep and-again open and try again." }
+        var errorDescription: String? { "The video couldn't be made. Keep the app open and try again." }
     }
 
     /// Streams frames from `frame(index)` into an H.264 file, holding one frame in memory at a time.
     @MainActor
     static func export(count: Int, size: CGSize, fps: Int32, frame: (Int) async -> UIImage?) async throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("and-again-\(UUID().uuidString).mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("& again \(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,

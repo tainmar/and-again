@@ -619,7 +619,7 @@ final class AppModel {
             lastError = error.localizedDescription
         } catch {
             if isNew && !(error is URLError) {
-                lastError = "\(error.localizedDescription) The photo is saved on this iPhone. and-again will keep trying."
+                lastError = "\(error.localizedDescription) The photo is saved on this iPhone. & again will keep trying."
             }
         }
     }

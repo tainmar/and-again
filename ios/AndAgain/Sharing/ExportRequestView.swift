@@ -44,7 +44,7 @@ struct ExportRequestView: View {
             }
             .padding(.vertical, 4)
         } footer: {
-            Text("and-again sends “\(request.requestedBy)” smaller copies and erases its own after 24 hours. What “\(request.requestedBy)” downloads, it can keep. Only say yes if you asked for this.")
+            Text("& again sends “\(request.requestedBy)” smaller copies and erases its own after 24 hours. What “\(request.requestedBy)” downloads, it can keep. Only say yes if you asked for this.")
         }
         Section {
             Button("Send the photos") { Task { await model.approve(request) } }
@@ -60,7 +60,7 @@ struct ExportRequestView: View {
             }
             .padding(.vertical, 4)
         } footer: {
-            Text("Keep and-again open. If you leave, it carries on the next time you open the app.")
+            Text("Keep the app open. If you leave, it carries on the next time you open the app.")
         }
         Section {
             if !model.isSendingCopies {
@@ -75,7 +75,7 @@ struct ExportRequestView: View {
         Section {
             Label("^[\(request.ready) photo](inflect: true) of \(trackName(request)) sent", systemImage: "checkmark.circle")
         } footer: {
-            Text("“\(request.requestedBy)” can download them until \(request.expiresAt.formatted(date: .abbreviated, time: .shortened)). Then and-again erases its copies.")
+            Text("“\(request.requestedBy)” can download them until \(request.expiresAt.formatted(date: .abbreviated, time: .shortened)). Then & again erases its copies.")
         }
         Section {
             Button("Erase the copies now", role: .destructive) { stop(request) }

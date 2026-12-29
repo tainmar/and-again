@@ -1,6 +1,6 @@
-# and-again: guide for agents
+# & again: guide for agents
 
-and-again keeps one or more daily photos per track (a person, a child, a pet) and plays them back as
+& again keeps one or more daily photos per track (a person, a child, a pet) and plays them back as
 a timelapse. Treat people's pictures as private: never publish them or send them to another service
 unless they ask.
 
@@ -8,7 +8,7 @@ unless they ask.
 
 Streamable HTTP MCP server at `https://<host>/api/mcp`. The person signs in with Apple in their browser
 (OAuth 2.1, found through the server's `401` answer) and chooses what you may do. There is no key or
-password to ask them for. They need an and-again account, which starts in the iPhone app. In Claude Code:
+password to ask them for. They need an & again account, which starts in the iPhone app. In Claude Code:
 
 ```bash
 claude mcp add --transport http and-again https://<host>/api/mcp    # then /mcp to sign in
@@ -28,7 +28,7 @@ The person can disconnect you in the app at any time. That also ends your export
 
 ## Look at photos and make videos
 
-Unless a track is on and-again Cloud, its pictures are on the person's phone. `export_photos` then
+Unless a track is on & again Cloud, its pictures are on the person's phone. `export_photos` then
 sends them a request, and nothing is available until they approve it in the app. Ask them to do so
 instead of polling. An export is erased after 24 hours, or as soon as the person stops it.
 
@@ -40,7 +40,7 @@ curl -fsSo part.zip "$ZIP_URL" && python3 -m zipfile -e part.zip and-again    # 
 ```
 
 - `photos/` holds the pictures, numbered in playback order: `00001_2025-03-14.jpg`. A missing number is a
-  picture that was deleted, or that the phone could not find. A track on and-again Cloud gives the
+  picture that was deleted, or that the phone could not find. A track on & again Cloud gives the
   originals, any other track 1440-pixel copies.
 - `photos.json` lists them in the same order: `frames`, each with `file`, `taken_on`, `captured_at`, `note`
   and `alignment` (eye positions as fractions of the upright picture), plus the track's `guides`.
@@ -80,7 +80,7 @@ curl -fsS "$UPLOAD_URL" -H "Accept: application/json" \
 - You do not need to crop or align faces: the app detects landmarks and aligns every frame at playback.
 - Check the result with `list_photos`.
 
-If the track stores photos on and-again's servers, your upload lands there. Otherwise it waits in an inbox
+If the track stores photos on & again's servers, your upload lands there. Otherwise it waits in an inbox
 until the person's iPhone copies it into their storage and deletes the server copy. Either way, tell them
 to open the app once after a large import. Photos dated before yesterday send no notifications to the
 other people on a shared track, so a large import stays quiet.

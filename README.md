@@ -1,4 +1,4 @@
-# and-again
+# & again
 
 A photo a day (or as many as you like), played back as a timelapse. Several tracks (you, a kid, the dog), each with its own
 reminder schedule, alignment guides and storage choice. Users can connect an AI agent, which looks at
@@ -16,7 +16,7 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 |---|---|---|
 | Accounts | Sign in with Apple → server issues a device token (`aad_…`) | No passwords. App Store requires account deletion: `DELETE /api/v1/me` |
 | Tracks + photo index | Postgres | Lets agents see which days exist; follows the user across devices. **No per-day limit**: a day holds any number of photos, ordered by capture time |
-| Pixels | Per track: **Apple Photos** album, **iCloud** (user's private CloudKit DB), **Google Drive** (`drive.file` scope, REST + PKCE, no SDK), or **and-again Cloud** (S3-compatible bucket) | Only and-again Cloud puts images on our servers |
+| Pixels | Per track: **Apple Photos** album, **iCloud** (user's private CloudKit DB), **Google Drive** (`drive.file` scope, REST + PKCE, no SDK), or **& again Cloud** (S3-compatible bucket) | Only & again Cloud puts images on our servers |
 | Playback copies | On-device cache (1440 px JPEGs) | Playing 3,000 frames straight from PhotoKit/CloudKit/Drive would stall |
 | First run | Three posters, the first photo, why reminders, and only then Sign in with Apple. No form: the photo makes the track ("Me" for a selfie, "My pet" for a cat or dog), with a random reminder and iCloud storage. With one track, its screen is the home screen; a second one is offered after three days of photos | The track and its photo wait on the phone (`Milestones`, `Outbox`) until there is an account, so closing the app halfway loses nothing |
 | Look | Bauhaus: taking is the blue circle, a photo the red square, playing the yellow triangle, everywhere. Futura, square corners. All of it in `ios/AndAgain/Design` | Kandinsky's shapes and colours, for an app that does three things |
@@ -30,7 +30,7 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 | Agent imports | The agent asks `add_photos` for a track's upload link (signed, 24 h) and sends one file per request; `/api/agents.md` explains how | Pictures are too big to pass through MCP messages. The link is tied to one track and one agent |
 | Agent videos (MCP) | MCP server at `/api/mcp`. Tools: list tracks and photos, view up to 6 reduced pictures, export a period, create a track, add photos. A finished export gives signed links to zips (about 500 MB each, because Railway cuts a request after 15 minutes): the pictures in order, `photos.json`, and a script (Pillow + ffmpeg) that builds an MP4 with the app's own alignment maths | A zip works for any use, not only a video. It is made while it downloads, so nothing extra is stored or erased, and our server never renders video. Railway bills about $0.05 per GB sent, hence at most 60 zips an hour per address. The links expire after 24 h and die with the export or the connection |
 | Exports of Photos/iCloud/Drive tracks | The server has no pixels for these, so the phone gets a push: "Claude is asking for photos". **Nothing is sent until the owner approves on the phone.** The app then sends 1440 px copies without metadata; the server erases them after 24 h (hourly tick), or at once when the owner stops the export, erases the photo, moves the track to another storage or disconnects the agent | New tracks default to iCloud, so without this the MCP server would have nothing to show most people. A connected agent alone can't pull pictures off a phone |
-| Shared tracks | Owner sends an invite link (`https://and-again.procrastination.land/join/ABCD-EFGH`) through the share sheet; it opens the app via Universal Links. Owner + contributors; contributors add photos and delete only their own | **and-again Cloud only**: nobody else can write to the owner's Photos/iCloud/Drive, so sharing moves the track there first (uploads every original, resumable). No email: Sign in with Apple hides most addresses, so invite-by-email couldn't match accounts |
+| Shared tracks | Owner sends an invite link (`https://and-again.procrastination.land/join/ABCD-EFGH`) through the share sheet; it opens the app via Universal Links. Owner + contributors; contributors add photos and delete only their own | **& again Cloud only**: nobody else can write to the owner's Photos/iCloud/Drive, so sharing moves the track there first (uploads every original, resumable). No email: Sign in with Apple hides most addresses, so invite-by-email couldn't match accounts |
 | Recently Deleted | Deleting is a **soft delete**: the track/photo row gets `deleted_at` and is kept in the database for good, hidden everywhere. It can be restored for **7 days**. An hourly tick inside the web server (one replica at a time, via a cache lock) then erases the **stored images** and the personal details on the rows (note, face landmarks, device reference, and the track name, replaced by "Deleted track"), and sets `files_purged_at`; from then on restore answers 410. "Delete now" / "Delete all" erase the images at once | No cron service needed on Railway. Device-storage photos get `files_purged_at` at once, since the app also deletes the original in Photos/iCloud/Drive (Apple Photos keeps its own 30-day Recently Deleted). Account deletion is the exception: the user, their sign-ins and their rows are hard-deleted in the request, and their files right after, in the background (App Store 5.1.1(v), GDPR art. 17). `account_erasures` remembers only the user's number until the files are gone, so a crash or a deploy delays the erasing but can't cancel it: the hourly tick finishes it, and sweeps once more after an hour for uploads that were still arriving |
 | Push | APNs from the backend (token auth, HTTP/2). A fresh photo on a shared track sends everyone else a silent push that cancels their reminder for today ("whoever is with them" took it), plus a "Ada added a photo" alert at most every 10 min per track, if they keep alerts on. Backfills older than yesterday notify no one | Reminders stay local notifications; push only coordinates between people |
 | Agent uploads into a Photos/iCloud/Drive track | Land in a server **inbox**; the app copies them into the track's storage, then deletes the server copy | Keeps "my photos aren't on your server" true once the phone has synced |
@@ -64,7 +64,7 @@ DELETE /api/v1/tracks/{id}/photos/{photo}/blob    device confirms it moved an in
 GET    /api/v1/inbox
 GET    /api/v1/connections   DELETE /api/v1/connections/{id}      connected agents · disconnect one
 PUT|DELETE /api/v1/auth/token/push                apns token (hex), sandbox
-PUT    /api/v1/tracks/{id}/photos/{photo}/blob    owner uploads pixels when moving a track to and-again Cloud
+PUT    /api/v1/tracks/{id}/photos/{photo}/blob    owner uploads pixels when moving a track to & again Cloud
 GET|POST /api/v1/tracks/{id}/invites  DELETE …/invites/{invite}   owner; {expires_in_days?, max_uses?} → {code, url}
 GET    /api/v1/tracks/{id}/members   DELETE …/members/{membership} owner removes / contributor leaves
 GET    /api/v1/invites/{code}                     public preview: track name, owner first name, member count
@@ -109,14 +109,14 @@ error reports (9).
 5. **Push**: create an APNs key (Apple Developer → Keys, "Apple Push Notifications service"), then set
    `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` contents; `\n` escapes are fine) and
    `APNS_TOPIC=<bundle id>`. Without them everything works except pushes.
-6. For and-again Cloud tracks (and so for every shared track), add a Railway Bucket and set `FILESYSTEM_DISK=s3` plus its
+6. For & again Cloud tracks (and so for every shared track), add a Railway Bucket and set `FILESYSTEM_DISK=s3` plus its
    `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`,
    `AWS_USE_PATH_STYLE_ENDPOINT=false`. **Don't run on the local disk in production**: container disks are
    wiped on redeploy. The server refuses to boot in production without an S3 disk, `APP_KEY`, an https
    `APP_URL` and `APPLE_AUDIENCES`, and says which one is missing.
 7. **Backups**: turn on daily backups for Postgres (Railway only does it by default on Pro). **Railway Buckets
    have no versioning and no backups yet**, so a photo deleted or overwritten by mistake in the bucket is gone.
-   Accepted for now; it concerns only and-again Cloud tracks, which includes every shared one. Until Railway
+   Accepted for now; it concerns only & again Cloud tracks, which includes every shared one. Until Railway
    adds backups, the way to close the gap is a nightly copy to another provider (rclone in a Railway cron
    service). Keep deleted files there for about 30 days, never copy `exports/`, and say in the privacy policy
    that erased photos stay in backups that long.
@@ -207,7 +207,7 @@ iPhone 17 Pro and in dark on an iPhone SE, and keeps the pictures as the `screen
 - **Laravel Rust is a 0.x beta released Dec 1, 2026.** It's pinned to `=0.2.0` because 0.2.0 already
   broke 0.1.x APIs. Budget for upgrade churn.
 - Sharing limits: no ownership transfer (if the owner deletes their account, the shared track and everyone's photos
-  go with it); moving a track to and-again Cloud, or sending an agent the photos it asked for, runs in the foreground only; photos whose originals live only on
+  go with it); moving a track to & again Cloud, or sending an agent the photos it asked for, runs in the foreground only; photos whose originals live only on
   another device can't be uploaded from this one.
 - Not built yet: multi-device reconciliation for Photos-library tracks (PHAsset IDs are per device),
   manual alignment nudging UI, background inbox draining, Android.

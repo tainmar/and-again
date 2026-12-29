@@ -32,7 +32,7 @@ pub async fn join(config: Section<AppLinks>, Params(code): Params<String>) -> Ht
         .as_deref()
         .map(|url| {
             format!(
-                r#"<a class="button" href="{}">Get and-again on the App Store</a>"#,
+                r#"<a class="button" href="{}">Get &amp; again on the App Store</a>"#,
                 escape(url)
             )
         })
@@ -45,7 +45,7 @@ pub async fn join(config: Section<AppLinks>, Params(code): Params<String>) -> Ht
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Join a track on and-again</title>
+<title>Join a track on &amp; again</title>
 <style>
   body {{ font: 17px/1.5 -apple-system, system-ui, sans-serif; max-width: 28rem; margin: 15vh auto; padding: 0 1.5rem; color: #111; }}
   @media (prefers-color-scheme: dark) {{ body {{ background: #000; color: #eee; }} }}
@@ -56,9 +56,9 @@ pub async fn join(config: Section<AppLinks>, Params(code): Params<String>) -> Ht
 </head>
 <body>
 <h1>You're invited to a track</h1>
-<p>Someone wants to make a daily timelapse with you. Open this link on your iPhone, or enter the code in and-again.</p>
+<p>Someone wants to make a daily timelapse with you. Open this link on your iPhone, or enter the code in the app.</p>
 <div class="code">{code}</div>
-<a class="button" href="and-again://join/{code}">Open in and-again</a>
+<a class="button" href="and-again://join/{code}">Open in &amp; again</a>
 {store}
 </body>
 </html>"#

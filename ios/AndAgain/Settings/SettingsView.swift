@@ -18,7 +18,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Recently deleted") { RecentlyDeletedView() }
                 } footer: {
-                    Text("Deleted tracks, and photos on and-again Cloud, can be restored for 7 days.")
+                    Text("Deleted tracks, and photos on & again Cloud, can be restored for 7 days.")
                 }
                 Section {
                     NavigationLink("Connect an AI agent") { ConnectionsView() }
@@ -46,7 +46,7 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text("Removes your tracks and anything stored on and-again's servers. Photos in Apple Photos, iCloud or Drive are not touched.")
+                Text("Removes your tracks and anything stored on & again's servers. Photos in Apple Photos, iCloud or Drive are not touched.")
             }
         }
     }
@@ -70,7 +70,7 @@ struct ConnectionsView: View {
             } header: {
                 Text("Connect Claude")
             } footer: {
-                Text("It can look at your photos and add new ones, never delete. Photos that aren't on and-again's servers are sent only after you say yes on this phone.")
+                Text("It can look at your photos and add new ones, never delete. Photos that aren't on & again's servers are sent only after you say yes on this phone.")
             }
             Section {
                 LabeledContent("Run this on your computer, then type /mcp in Claude Code to sign in.") {

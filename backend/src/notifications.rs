@@ -67,7 +67,7 @@ pub async fn export_requested(user: &User, track: &Track, agent: &AccessToken, p
         .then(|| Alert {
             title: format!("{} is asking for photos", agent.name),
             body: format!(
-                "{photos} photos of {}. Open and-again to send them or decline.",
+                "{photos} photos of {}. Open the app to send them or decline.",
                 track.name
             ),
         });

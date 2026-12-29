@@ -61,7 +61,7 @@ struct RecentlyDeletedView: View {
         .overlay {
             if bin.tracks.isEmpty && bin.photos.isEmpty {
                 ContentUnavailableView("Nothing deleted", systemImage: "trash",
-                                       description: Text("Deleted tracks, and photos on and-again Cloud, stay here for 7 days."))
+                                       description: Text("Deleted tracks, and photos on & again Cloud, stay here for 7 days."))
             }
         }
         .paperList()
@@ -74,7 +74,7 @@ struct RecentlyDeletedView: View {
         .confirmationDialog("Delete everything now?", isPresented: $confirmEmpty) {
             Button("Delete all now", role: .destructive) { Task { await model.emptyRecentlyDeleted() } }
         } message: {
-            Text("These tracks and photos are erased from and-again's servers right away. This can't be undone.")
+            Text("These tracks and photos are erased from & again's servers right away. This can't be undone.")
         }
         .task { await model.loadRecentlyDeleted() }
         .refreshable { await model.loadRecentlyDeleted() }

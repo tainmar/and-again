@@ -140,7 +140,7 @@ struct TrackEditorView: View {
                     if Config.googleClientID != nil || track.storage == .googleDrive {
                         Text("Google Drive").tag(StorageKind.googleDrive)
                     }
-                    Text("and-again Cloud").tag(StorageKind.andAgainCloud)
+                    Text("& again Cloud").tag(StorageKind.andAgainCloud)
                 }
                 .disabled(isStorageFixed)
             } footer: {
@@ -150,12 +150,12 @@ struct TrackEditorView: View {
     }
 
     private var storageFooter: String {
-        if track.isShared { return "Shared tracks stay on and-again's servers." }
+        if track.isShared { return "Shared tracks stay on & again's servers." }
         let place = switch track.storage {
         case .icloud: "In your private iCloud. They follow you to a new iPhone."
-        case .photos: "In an album in Photos. and-again can't find them again on a new iPhone."
-        case .googleDrive: "In an and-again folder in your Drive."
-        case .andAgainCloud: "On and-again's servers. Needed to share with family."
+        case .photos: "In an album in Photos. & again can't find them again on a new iPhone."
+        case .googleDrive: "In an & again folder in your Drive."
+        case .andAgainCloud: "On & again's servers. Needed to share with family."
         }
         return isStorageFixed ? "\(place) This can't change once the track has photos, unless you share it." : place
     }

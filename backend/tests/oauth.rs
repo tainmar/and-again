@@ -194,7 +194,7 @@ async fn a_person_connects_claude_by_signing_in(app: Application) -> laravel::Re
         .with_cookies_from(&browser)
         .await
         .assert_ok()
-        .assert_see("Connect Claude to and-again?")
+        .assert_see("Connect Claude to &amp; again?")
         .assert_see("claude.ai")
         .assert_header("x-frame-options", "DENY");
 

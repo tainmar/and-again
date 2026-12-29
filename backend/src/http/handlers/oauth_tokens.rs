@@ -34,7 +34,7 @@ async fn issue(input: TokenRequest) -> laravel::Result<Result<IssuedTokens, OAut
     if input.resource.is_some_and(|resource| !is_our_resource(&resource)) {
         return Ok(Err(OAuthError::new(
             "invalid_target",
-            "Tokens here only open the and-again MCP server.",
+            "Tokens here only open the & again MCP server.",
         )));
     }
 

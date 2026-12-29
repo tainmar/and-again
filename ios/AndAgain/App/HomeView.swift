@@ -64,7 +64,7 @@ struct HomeView: View {
                 Spacer()
             }
         } else if model.isUnreachable {
-            Notice(title: "No connection", message: "and-again can't reach your photos right now.") {
+            Notice(title: "No connection", message: "& again can't reach your photos right now.") {
                 Button("Try again") { Task { await model.sync() } }.buttonStyle(.block)
             }
             .frame(maxHeight: .infinity)
@@ -116,7 +116,7 @@ struct HomeHeader<Actions: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             Mark().frame(width: 36)
-            Text(verbatim: "and-again").font(.heading).lineLimit(1).minimumScaleFactor(0.6)
+            Text(verbatim: "& again").font(.heading).lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             actions

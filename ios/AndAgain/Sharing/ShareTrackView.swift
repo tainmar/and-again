@@ -78,8 +78,8 @@ struct ShareTrackView: View {
         Section {
             Toggle("Several people can use the link", isOn: $familyLink)
             if let invite, let url = invite.url {
-                ShareLink(item: url, subject: Text("Join \(current.name) on and-again"),
-                          message: Text("Join \(current.name) on and-again. Code: \(invite.code ?? "")")) {
+                ShareLink(item: url, subject: Text("Join \(current.name) on & again"),
+                          message: Text("Join \(current.name) on & again. Code: \(invite.code ?? "")")) {
                     Label("Send invite", systemImage: "square.and.arrow.up")
                 }
             } else {
@@ -112,13 +112,13 @@ struct ShareTrackView: View {
                 Button("Copy photos and share") { startMove() }
             }
             if missingAfterMove > 0 {
-                Text("\(missingAfterMove) photos aren't on this device. Open and-again on the device that took them and try again, or delete them.")
+                Text("\(missingAfterMove) photos aren't on this device. Open the app on the device that took them and try again, or delete them.")
                     .foregroundStyle(.orange)
             }
         } header: {
             Text("Share with family")
         } footer: {
-            Text("To let others see and add photos, and-again copies yours to its servers. Your originals stay where they are. Keep the app open until it's done.")
+            Text("To let others see and add photos, & again copies yours to its servers. Your originals stay where they are. Keep the app open until it's done.")
         }
     }
 
