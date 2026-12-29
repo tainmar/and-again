@@ -49,8 +49,8 @@ struct Frame<'a> {
 /// Pictures `first` to `last` of an export. Every part lists all the pictures, so unpacking them all
 /// into one folder gives the same result in any order.
 ///
-/// Reached through a signed link, so a script can use it without holding the API key. The link stops
-/// working when the export expires, is stopped, or its API key is revoked.
+/// Reached through a signed link, so a script can use it without holding a token. The link stops
+/// working when the export expires, is stopped, or its agent is disconnected.
 pub async fn show(export: Export, Params(range): Params<Range>) -> laravel::Result<Download> {
     laravel::abort_unless(export.is_open(), 410)?;
     let user = User::find_or_fail(export.user_id).await?;

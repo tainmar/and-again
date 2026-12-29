@@ -4,7 +4,7 @@ use laravel::context;
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{AccessToken, TokenKind, User};
+use crate::models::{AccessToken, OAuthToken, TokenKind, User};
 
 /// Accepts only tokens issued to the iOS app: everything destructive or account-level sits behind it...
 #[singleton]
@@ -14,31 +14,39 @@ impl RequestGuard for DeviceTokens {
     type User = User;
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
-        authenticate(request, &[TokenKind::Device]).await
+        let Some(plaintext) = request.bearer_token() else {
+            return Ok(None);
+        };
+        match AccessToken::find_by_plaintext(plaintext).await? {
+            Some(token) if token.kind == TokenKind::Device => accept(token).await,
+            _ => Ok(None),
+        }
     }
 }
 
-/// Accepts device tokens and user-issued API keys (agents): read access plus photo imports...
+/// Connected agents only: the MCP server is for them, and an export belongs to the agent that asked for it...
 #[singleton]
-pub struct AnyToken;
+pub struct Agents;
 
-impl RequestGuard for AnyToken {
+impl RequestGuard for Agents {
     type User = User;
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
-        authenticate(request, &[TokenKind::Device, TokenKind::ApiKey]).await
-    }
-}
-
-/// API keys only: the MCP server is for agents, and an export belongs to the key that asked for it...
-#[singleton]
-pub struct ApiKeys;
-
-impl RequestGuard for ApiKeys {
-    type User = User;
-
-    async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
-        authenticate(request, &[TokenKind::ApiKey]).await
+        let Some(plaintext) = request.bearer_token() else {
+            return Ok(None);
+        };
+        let hash = AccessToken::hash(plaintext);
+        let Some(token) = OAuthToken::first_where(OAuthToken::access_hash.eq(hash)).await? else {
+            return Ok(None);
+        };
+        if token.access_expires_at.is_past() {
+            return Ok(None);
+        }
+        let Some(agent) = AccessToken::find(token.access_token_id).await? else {
+            return Ok(None);
+        };
+        context::add_hidden("scope", &token.scope);
+        accept(agent).await
     }
 }
 
@@ -51,17 +59,12 @@ pub fn current_token_id() -> Option<u64> {
     context::get_hidden("token_id")
 }
 
-async fn authenticate(request: &Request, allowed: &[TokenKind]) -> laravel::Result<Option<User>> {
-    let Some(plaintext) = request.bearer_token() else {
-        return Ok(None);
-    };
-    let Some(mut token) = AccessToken::find_by_plaintext(plaintext).await? else {
-        return Ok(None);
-    };
-    if !allowed.contains(&token.kind) {
-        return Ok(None);
-    }
+/// What the person allowed the agent that sent the current request to do.
+pub fn current_scope() -> String {
+    context::get_hidden("scope").unwrap_or_default()
+}
 
+async fn accept(mut token: AccessToken) -> laravel::Result<Option<User>> {
     context::add_hidden("token_id", token.id);
     context::add_hidden("token_kind", token.kind);
 

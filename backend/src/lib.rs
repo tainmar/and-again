@@ -5,6 +5,7 @@ pub mod exports;
 pub mod http;
 pub mod mcp;
 pub mod models;
+pub mod oauth;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;

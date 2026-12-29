@@ -9,6 +9,7 @@ use crate::accounts;
 use crate::config::services::Apple;
 use crate::exports;
 use crate::models::User;
+use crate::oauth;
 use crate::routes;
 use crate::trash;
 
@@ -41,6 +42,12 @@ pub fn configure() -> ApplicationBuilder {
             ticks
                 .every(1.hours(), accounts::finish_erasures)
                 .name("erase-accounts")
+                .immediately()
+                .jitter(5.minutes())
+                .when(|host| host.is_server());
+            ticks
+                .every(1.hours(), oauth::tokens::forget_lapsed)
+                .name("forget-lapsed-agents")
                 .immediately()
                 .jitter(5.minutes())
                 .when(|host| host.is_server());

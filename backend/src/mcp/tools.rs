@@ -6,16 +6,17 @@ use rmcp::ErrorData;
 use rmcp::handler::server::common::schema_for_type;
 use rmcp::model::{CallToolRequestParams, CallToolResult, ContentBlock, Tool, ToolAnnotations};
 use rmcp::schemars::{self, JsonSchema};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Agent, previews::preview};
 use crate::exports::{self, LIFETIME_HOURS, Pictures};
-use crate::http::handlers::export_zips;
-use crate::http::handlers::tracks::authorize;
+use crate::http::handlers::tracks::{self, NewTrack, authorize};
+use crate::http::handlers::{export_zips, photo_imports};
 use crate::models::{Export, ExportPhoto, ExportStatus, Photo, Track};
 use crate::notifications;
+use crate::oauth::{ADD, READ};
 
 const MAX_VIEWED: usize = 6;
 /// claude.ai cuts a tool result at about 150,000 characters; base64 adds a third.
@@ -74,6 +75,31 @@ struct GetExport {
     export_id: Uuid,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct CreateTrack {
+    #[schemars(
+        description = "Whom or what it follows, for example Rex.",
+        length(min = 1, max = 100)
+    )]
+    name: String,
+    #[schemars(description = "person (default), pet or other.")]
+    subject: Option<TrackSubject>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum TrackSubject {
+    Person,
+    Pet,
+    Other,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct AddPhotos {
+    #[schemars(with = "String", description = "A track id from list_tracks or create_track.")]
+    track_id: Uuid,
+}
+
 pub fn all() -> Vec<Tool> {
     vec![
         tool::<NoArguments>(
@@ -106,6 +132,18 @@ pub fn all() -> Vec<Tool> {
             "Check an export. Once ready, returns links to zip files holding the pictures in order, their dates, notes and face positions, and a script that turns them into an MP4 with the faces aligned.",
             true,
         ),
+        tool::<CreateTrack>(
+            "create_track",
+            "Create a track",
+            "Create a track, for a person or pet that list_tracks doesn't have yet.",
+            false,
+        ),
+        tool::<AddPhotos>(
+            "add_photos",
+            "Add photos",
+            "Get a link to send picture files to, for example years of old photos. Needs a shell that can read the files. If the track is shared by someone else, check with the person first.",
+            false,
+        ),
     ]
 }
 
@@ -127,12 +165,23 @@ fn tool<T: JsonSchema + 'static>(
 
 pub async fn call(agent: &Agent, request: CallToolRequestParams) -> Result<CallToolResult, ErrorData> {
     let arguments = Value::Object(request.arguments.unwrap_or_default());
+    let needed = match request.name.as_ref() {
+        "create_track" | "add_photos" => ADD,
+        _ => READ,
+    };
+    if !agent.scope.split(' ').any(|scope| scope == needed) {
+        return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+            "The person didn't allow this ({needed}). They can disconnect and connect again to allow it."
+        ))]));
+    }
     let result = match request.name.as_ref() {
         "list_tracks" => list_tracks(agent).await,
         "list_photos" => list_photos(agent, parse(arguments)?).await,
         "view_photos" => view_photos(agent, parse(arguments)?).await,
         "export_photos" => export_photos(agent, parse(arguments)?).await,
         "get_export" => get_export(agent, parse(arguments)?).await,
+        "create_track" => create_track(agent, parse(arguments)?).await,
+        "add_photos" => add_photos(agent, parse(arguments)?).await,
         name => return Err(ErrorData::invalid_params(format!("Unknown tool: {name}"), None)),
     };
 
@@ -257,19 +306,53 @@ async fn view_photos(agent: &Agent, input: ViewPhotos) -> laravel::Result<CallTo
 
 async fn export_photos(agent: &Agent, input: ExportPhotos) -> laravel::Result<CallToolResult> {
     let track = visible_track(agent, input.track_id).await?;
-    let export = exports::create(&agent.user, &track, &agent.key, input.from, input.to, input.pictures).await?;
+    let export = exports::create(
+        &agent.user,
+        &track,
+        &agent.connection,
+        input.from,
+        input.to,
+        input.pictures,
+    )
+    .await?;
     if export.approved_at.is_none() {
         let photos = exports::progress(&export).await?.total;
-        notifications::export_requested(&agent.user, &track, &agent.key, photos).await?;
+        notifications::export_requested(&agent.user, &track, &agent.connection, photos).await?;
     }
     describe(export, &track).await
 }
 
 async fn get_export(agent: &Agent, input: GetExport) -> laravel::Result<CallToolResult> {
     let export = Export::find_or_fail(input.export_id).await?;
-    laravel::abort_if(export.access_token_id != agent.key.id, 404)?;
+    laravel::abort_if(export.access_token_id != agent.connection.id, 404)?;
     let track = visible_track(agent, export.track_id).await?;
     describe(export, &track).await
+}
+
+async fn create_track(agent: &Agent, input: CreateTrack) -> laravel::Result<CallToolResult> {
+    let name = input.name.trim();
+    if name.is_empty() || name.chars().count() > 100 {
+        laravel::abort!(422, "The name must have 1 to 100 characters.");
+    }
+    let subject = input.subject.unwrap_or(TrackSubject::Person);
+    let new: NewTrack = serde_json::from_value(json!({ "name": name, "subject": subject }))?;
+    let track = tracks::add(&agent.user, new).await?;
+    reply(json!({ "track_id": track.id, "name": track.name }))
+}
+
+async fn add_photos(agent: &Agent, input: AddPhotos) -> laravel::Result<CallToolResult> {
+    let track = visible_track(agent, input.track_id).await?;
+    let url = url::temporary_signed_route(
+        photo_imports::store,
+        LIFETIME_HOURS.hours(),
+        (track.id, agent.connection.id),
+    )?;
+    reply(json!({
+        "track": track.name,
+        "upload_url": url,
+        "expires_in_hours": LIFETIME_HOURS,
+        "next_step": "Send one picture per request, at most 2 at a time: curl -fsS -H 'Accept: application/json' -F photo=@IMG_2041.HEIC -F taken_on=2016-05-01 -F captured_at=2016-05-01T08:14:00Z -F id=UUID 'UPLOAD_URL'. JPEG, PNG, WebP or HEIC, 20 MB at most. taken_on is required: the calendar day in the photo's local time, from EXIF DateTimeOriginal and not from the file's date. captured_at is the exact moment and keeps a day's photos in order. id is a UUID you derive from the file (a UUIDv5 of its path), so that sending it again never makes a duplicate. No need to crop or align. On 429, wait for Retry-After. The link works for anyone, so share it with nobody; when it expires, call add_photos again. Afterwards, tell the person to open the and-again app once, so that it can put the photos in their storage. If you can't run commands, tell the person to do this from an agent on their computer, such as Claude Code.",
+    }))
 }
 
 async fn describe(export: Export, track: &Track) -> laravel::Result<CallToolResult> {
@@ -311,7 +394,7 @@ async fn describe(export: Export, track: &Track) -> laravel::Result<CallToolResu
             }
             answer["zips"] = json!(zips);
             json!(
-                "Download every zip and unpack them all into one folder. For each: curl -fsSo part.zip 'URL' && python3 -m zipfile -e part.zip and-again. photos.json lists the pictures in order, for whatever you want to do with them. To make the aligned video: python3 and-again/make-video.py -o timelapse.mp4 (needs ffmpeg and Pillow; see --help for speed, size, dates and music). The links work without a key, so share them with nobody but the person. If you can't run commands, give the person the links, or tell them the and-again app makes the same video from the track's player."
+                "Download every zip and unpack them all into one folder. For each: curl -fsSo part.zip 'URL' && python3 -m zipfile -e part.zip and-again. photos.json lists the pictures in order, for whatever you want to do with them. To make the aligned video: python3 and-again/make-video.py -o timelapse.mp4 (needs ffmpeg and Pillow; see --help for speed, size, dates and music). The links work for anyone, so share them with nobody but the person. If you can't run commands, give the person the links, or tell them the and-again app makes the same video from the track's player."
             )
         }
     };
@@ -324,14 +407,14 @@ async fn visible_track(agent: &Agent, id: Uuid) -> laravel::Result<Track> {
     Ok(track)
 }
 
-/// Copies this key was already given in an export that is still open.
+/// Copies this agent was already given in an export that is still open.
 async fn exported_copies(agent: &Agent, photos: &[Photo]) -> laravel::Result<Vec<ExportPhoto>> {
     let ids: Vec<Uuid> = photos.iter().map(|photo| photo.id).collect();
     ExportPhoto::query()
         .filter(ExportPhoto::photo_id.is_in(&ids) & ExportPhoto::path.is_not_null())
         .has_where(
             ExportPhoto::export,
-            Export::access_token_id.eq(agent.key.id) & Export::open(),
+            Export::access_token_id.eq(agent.connection.id) & Export::open(),
         )
         .get()
         .await

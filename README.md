@@ -25,9 +25,11 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 | Playback | Every photo in capture order, or **one per day** (the day's first well-aligned shot) for a steady rhythm | Only offered when some day has several photos |
 | Video | Made on the phone and shared from there: speed, one per day or every photo, 3:4 or 9:16, faces lined up or not, dates or not | Nothing is uploaded, and it costs the server nothing |
 | Alignment | Vision on device (face landmarks for people, animal body pose for pets) → eye positions stored on the photo → similarity transform at playback/export | Non-destructive: originals are never rewritten, and imported photos get aligned too |
-| Agent imports | User mints an API key (`aak_…`) in the app; agent follows `/api/agents.md` | Keys can read, create tracks and upload; they can't delete, change settings or mint keys. 120 req/min and 10k/day **per user** (more keys don't buy more quota) |
-| Agent videos (MCP) | MCP server at `/api/mcp`, authenticated with the same `aak_…` keys. Tools: list tracks and photos, view up to 6 reduced pictures, export a period. A finished export gives signed links to zips (about 500 MB each, because Railway cuts a request after 15 minutes): the pictures in order, `photos.json`, and a script (Pillow + ffmpeg) that builds an MP4 with the app's own alignment maths | A zip works for any use, not only a video. It is made while it downloads, so nothing extra is stored or erased, and our server never renders video. Railway bills about $0.05 per GB sent, hence at most 60 zips an hour per address. The links expire after 24 h and die with the export or the key |
-| Exports of Photos/iCloud/Drive tracks | The server has no pixels for these, so the phone gets a push: "Claude is asking for photos". **Nothing is sent until the owner approves on the phone.** The app then sends 1440 px copies without metadata; the server erases them after 24 h (hourly tick), or at once when the owner stops the export, erases the photo, moves the track to another storage or revokes the key | New tracks default to iCloud, so without this the MCP server would have nothing to show most people. An API key alone can't pull pictures off a phone |
+| Connecting an agent | OAuth 2.1, built into the API: the person gives their agent the address `/api/mcp`, a browser opens, they sign in with Apple and choose Connect. The server follows the MCP authorization spec of 2026-07-28 (protected resource metadata, client ID metadata documents, PKCE, `resource`, `iss`), and still offers dynamic registration for clients that need it. Access tokens last an hour; refresh tokens 90 days from their last use, replaced each time, and a copied one that is used again disconnects the agent | Nobody handles a key. Signing in on the website never creates an account: that starts in the app. The sign-in only counts in the browser that started it, so a link can't trick someone into connecting a stranger's agent |
+| What an agent may do | Two scopes, shown on the page where the person agrees: `photos:read` and `photos:add`. An agent's token opens the MCP server and nothing else | Agents can't delete, change settings or invite people. 120 calls/min and 10k/day **per user** (more agents don't buy more quota). Disconnecting one in the app also ends its exports and upload links |
+| Agent imports | The agent asks `add_photos` for a track's upload link (signed, 24 h) and sends one file per request; `/api/agents.md` explains how | Pictures are too big to pass through MCP messages. The link is tied to one track and one agent |
+| Agent videos (MCP) | MCP server at `/api/mcp`. Tools: list tracks and photos, view up to 6 reduced pictures, export a period, create a track, add photos. A finished export gives signed links to zips (about 500 MB each, because Railway cuts a request after 15 minutes): the pictures in order, `photos.json`, and a script (Pillow + ffmpeg) that builds an MP4 with the app's own alignment maths | A zip works for any use, not only a video. It is made while it downloads, so nothing extra is stored or erased, and our server never renders video. Railway bills about $0.05 per GB sent, hence at most 60 zips an hour per address. The links expire after 24 h and die with the export or the connection |
+| Exports of Photos/iCloud/Drive tracks | The server has no pixels for these, so the phone gets a push: "Claude is asking for photos". **Nothing is sent until the owner approves on the phone.** The app then sends 1440 px copies without metadata; the server erases them after 24 h (hourly tick), or at once when the owner stops the export, erases the photo, moves the track to another storage or disconnects the agent | New tracks default to iCloud, so without this the MCP server would have nothing to show most people. A connected agent alone can't pull pictures off a phone |
 | Shared tracks | Owner sends an invite link (`https://and-again.procrastination.land/join/ABCD-EFGH`) through the share sheet; it opens the app via Universal Links. Owner + contributors; contributors add photos and delete only their own | **and-again Cloud only**: nobody else can write to the owner's Photos/iCloud/Drive, so sharing moves the track there first (uploads every original, resumable). No email: Sign in with Apple hides most addresses, so invite-by-email couldn't match accounts |
 | Recently Deleted | Deleting is a **soft delete**: the track/photo row gets `deleted_at` and is kept in the database for good, hidden everywhere. It can be restored for **7 days**. An hourly tick inside the web server (one replica at a time, via a cache lock) then erases the **stored images** and the personal details on the rows (note, face landmarks, device reference, and the track name, replaced by "Deleted track"), and sets `files_purged_at`; from then on restore answers 410. "Delete now" / "Delete all" erase the images at once | No cron service needed on Railway. Device-storage photos get `files_purged_at` at once, since the app also deletes the original in Photos/iCloud/Drive (Apple Photos keeps its own 30-day Recently Deleted). Account deletion is the exception: the user, their sign-ins and their rows are hard-deleted in the request, and their files right after, in the background (App Store 5.1.1(v), GDPR art. 17). `account_erasures` remembers only the user's number until the files are gone, so a crash or a deploy delays the erasing but can't cancel it: the hourly tick finishes it, and sweeps once more after an hour for uploads that were still arriving |
 | Push | APNs from the backend (token auth, HTTP/2). A fresh photo on a shared track sends everyone else a silent push that cancels their reminder for today ("whoever is with them" took it), plus a "Ada added a photo" alert at most every 10 min per track, if they keep alerts on. Backfills older than yesterday notify no one | Reminders stay local notifications; push only coordinates between people |
@@ -60,7 +62,7 @@ POST   /api/v1/tracks/{id}/restore   POST /api/v1/tracks/{id}/photos/{photo}/res
 GET|DELETE /api/v1/recently-deleted              list with purges_at · erase every image now (rows stay soft-deleted)
 DELETE /api/v1/tracks/{id}/photos/{photo}/blob    device confirms it moved an inbox photo
 GET    /api/v1/inbox
-GET|POST /api/v1/api-keys    DELETE /api/v1/api-keys/{id}
+GET    /api/v1/connections   DELETE /api/v1/connections/{id}      connected agents · disconnect one
 PUT|DELETE /api/v1/auth/token/push                apns token (hex), sandbox
 PUT    /api/v1/tracks/{id}/photos/{photo}/blob    owner uploads pixels when moving a track to and-again Cloud
 GET|POST /api/v1/tracks/{id}/invites  DELETE …/invites/{invite}   owner; {expires_in_days?, max_uses?} → {code, url}
@@ -70,17 +72,22 @@ POST   /api/v1/invites/{code}/accept              join (idempotent)
 GET    /                                          the website (backend/docs/home.html)
 GET    /.well-known/apple-app-site-association    GET /join/{code} (fallback page)
 GET    /api/agents.md                             instructions written for agents
-ANY    /api/mcp                                   MCP server (API keys only): list_tracks, list_photos, view_photos, export_photos, get_export
+ANY    /api/mcp                                   MCP server (connected agents only): list_tracks, list_photos, view_photos, export_photos, get_export, create_track, add_photos
+POST   /api/v1/tracks/{id}/imports/{connection}?signature=…  signed link from add_photos: multipart photo + taken_on (+ captured_at, id, note)
+GET    /.well-known/oauth-protected-resource      GET /.well-known/oauth-authorization-server   how an agent finds the sign-in
+GET    /oauth/authorize      POST /oauth/apple    GET|POST /oauth/consent     the browser's part: Sign in with Apple, then Connect or Cancel
+POST   /api/oauth/token      POST /api/oauth/register             the agent's part
 GET    /api/v1/exports       DELETE /api/v1/exports/{id}          app: open requests for the phone's photos · decline, or erase the copies
 POST   /api/v1/exports/{id}/approval              app: the owner said yes
 PUT    /api/v1/exports/{id}/photos/{photo}        app: one temporary JPEG copy, or an empty body when the original is gone
-GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no key: those pictures, photos.json, make-video.py
+GET    /api/v1/exports/{id}/zip/{first}/{last}?signature=…  signed link, no token: those pictures, photos.json, make-video.py
 ```
 
 ### Deploying to Railway
 
 Live in Amsterdam since 28 December 2026: project `and-again`, with the service `api`, Postgres and the bucket
-`photos`. Still missing there: the push key (5), backups (7), the bucket rule (8) and error reports (9).
+`photos`. Still missing there: `APPLE_WEB_CLIENT_ID` (step 3), the push key (5), backups (7), the bucket rule (8) and
+error reports (9).
 
 1. New service from this repo, **root directory `/backend`** and the settings in `railway.toml`,
    which are set on the service itself: the `Dockerfile`, `migrate --force` before each deploy, a health check on `/up`.
@@ -90,6 +97,11 @@ Live in Amsterdam since 28 December 2026: project `and-again`, with the service 
    `APPLE_AUDIENCES=<your bundle id>`, `APPLE_APP_IDS=<TEAMID>.<bundle id>`, `CACHE_STORE=database`,
    `SESSION_DRIVER=database`. Once the app is on the App Store, set `APP_STORE_URL` too: the website and the invite
    page then link to it.
+   **Connecting agents** needs Sign in with Apple on the web. In Apple Developer → Identifiers, create a *Services ID*
+   (for example `land.procrastination.and-again.web`), turn on Sign in with Apple, and configure it with the app's
+   App ID as primary, the domain `and-again.procrastination.land` and the return URL
+   `https://and-again.procrastination.land/oauth/apple`. Then set `APPLE_WEB_CLIENT_ID` to that identifier. Without
+   it, agents are told that connecting is unavailable; everything else works.
 4. **Custom domain** `and-again.procrastination.land`: add it to the Railway service, then create the two records
    it shows at your DNS provider: a CNAME named `and-again` and a TXT named `_railway-verify.and-again`. Without
    the TXT, Railway answers 404. Universal Links need HTTPS on exactly that host, with no redirect on

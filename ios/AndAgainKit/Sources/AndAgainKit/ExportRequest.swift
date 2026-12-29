@@ -10,7 +10,7 @@ public struct ExportRequest: Decodable, Identifiable, Equatable, Sendable {
 
     public var id: UUID
     public var trackId: UUID
-    /// The name of the API key that asked, for example "Claude".
+    /// The name of the agent that asked, for example "Claude".
     public var requestedBy: String
     public var status: Status
     public var total: Int

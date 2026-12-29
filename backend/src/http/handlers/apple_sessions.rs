@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::models::{AccessToken, TokenKind, User};
+use crate::models::{AccessToken, User};
 use crate::services::apple::AppleIdentity;
 
 #[laravel::input]
@@ -45,7 +45,7 @@ pub async fn store(
         update!(user { name }).await?;
     }
 
-    let issued = AccessToken::issue(&user, TokenKind::Device, &input.device_name).await?;
+    let issued = AccessToken::issue_device(&user, &input.device_name).await?;
 
     Ok(Created(Session {
         token: issued.plaintext,

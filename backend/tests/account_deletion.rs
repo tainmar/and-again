@@ -1,4 +1,4 @@
-use app::models::{AccessToken, AccountErasure, Photo, TokenKind, Track, User};
+use app::models::{AccessToken, AccountErasure, Photo, Track, User};
 use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::storage;
@@ -9,7 +9,7 @@ async fn deleting_the_account_removes_everything(app: Application) -> laravel::R
     let disk = storage::fake("local")?;
     let track = Track::factory().on_server().create().await?;
     let user = User::find_or_fail(track.user_id).await?;
-    let token = AccessToken::issue(&user, TokenKind::Device, "iPhone").await?.plaintext;
+    let token = AccessToken::issue_device(&user, "iPhone").await?.plaintext;
     app.post(format!("/api/v1/tracks/{}/photos", track.id))
         .token(&token)
         .attach("photo", Attachment::fake_image("me.png", 32, 32))

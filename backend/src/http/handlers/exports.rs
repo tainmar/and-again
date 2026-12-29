@@ -12,7 +12,7 @@ use crate::models::{AccessToken, Export, ExportStatus, Storage, Track, User};
 pub struct ExportResource {
     pub id: Uuid,
     pub track_id: Uuid,
-    /// The name of the API key that asked, for example "Claude".
+    /// The name of the agent that asked, for example "Claude".
     pub requested_by: String,
     pub status: ExportStatus,
     pub total: i64,

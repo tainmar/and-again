@@ -3,8 +3,9 @@ use std::io::{Cursor, Read};
 
 use app::exports;
 use app::http::handlers::export_zips::{self, Range};
-use app::models::{AccessToken, Alignment, Export, Photo, Point, TokenKind, Track, User};
+use app::models::{AccessToken, Alignment, Export, OAuthToken, Photo, Point, Track, User};
 use app::services::push::Push;
+use app::testing::connect_agent;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use laravel::axum::body::to_bytes;
@@ -19,7 +20,7 @@ use serde_json::Value;
 use zip::ZipArchive;
 
 async fn agent_of(user: &User) -> laravel::Result<String> {
-    Ok(AccessToken::issue(user, TokenKind::ApiKey, "Claude").await?.plaintext)
+    Ok(connect_agent(user, "Claude", "photos:read photos:add").await?.1)
 }
 
 async fn send(app: &Application, key: &str, body: Value) -> TestResponse {
@@ -146,7 +147,7 @@ async fn old_and_new_clients_can_connect(app: Application) -> laravel::Result<()
         .await;
     response.assert_ok();
     let tools = response.json()["result"]["tools"].clone();
-    assert_eq!(tools.as_array().unwrap().len(), 5);
+    assert_eq!(tools.as_array().unwrap().len(), 7);
     for tool in tools.as_array().unwrap() {
         assert!(tool["annotations"]["readOnlyHint"].is_boolean(), "{tool}");
         assert_eq!(tool["annotations"]["destructiveHint"], false);
@@ -157,14 +158,14 @@ async fn old_and_new_clients_can_connect(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test]
-async fn only_api_keys_get_in(app: Application) -> laravel::Result<()> {
+async fn only_connected_agents_get_in(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let key = agent_of(&user).await?;
-    let phone = AccessToken::issue(&user, TokenKind::Device, "iPhone").await?;
+    let phone = AccessToken::issue_device(&user, "iPhone").await?;
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
 
     app.get("/api/mcp").token(&key).await.assert_status(405);
-    send(&app, "aak_wrong", list.clone()).await.assert_unauthorized();
+    send(&app, "aao_wrong", list.clone()).await.assert_unauthorized();
     send(&app, &phone.plaintext, list.clone()).await.assert_unauthorized();
     // A page in someone's browser must not be able to use the server...
     app.post("/api/mcp")
@@ -362,7 +363,7 @@ async fn pictures_on_a_phone_leave_only_once_approved(app: Application) -> larav
     let track = Track::factory().create().await?;
     let user = User::find_or_fail(track.user_id).await?;
     let key = agent_of(&user).await?;
-    let mut phone = AccessToken::issue(&user, TokenKind::Device, "iPhone").await?.token;
+    let mut phone = AccessToken::issue_device(&user, "iPhone").await?.token;
     update!(phone {
         apns_token: Some("0a".repeat(32))
     })
@@ -445,7 +446,7 @@ async fn pictures_on_a_phone_leave_only_once_approved(app: Application) -> larav
     .await;
     assert_eq!(viewed["content"][1]["type"], "image");
 
-    // Another key of the same person has no claim on it.
+    // Another agent of the same person has no claim on it.
     let other = agent_of(&user).await?;
     let denied = call(&app, &other, "get_export", json!({ "export_id": id })).await;
     assert_eq!(denied["isError"], true);
@@ -456,6 +457,14 @@ async fn pictures_on_a_phone_leave_only_once_approved(app: Application) -> larav
     exports::purge_expired().await?;
     disk.assert_missing(&file).await;
     app.get(&zip).await.assert_forbidden();
+    // The access token lasts an hour, so by now the agent has had to refresh it...
+    let mut token = OAuthToken::first_where(OAuthToken::access_hash.eq(AccessToken::hash(&key)))
+        .await?
+        .unwrap();
+    update!(token {
+        access_expires_at: laravel::now().plus(1.hours())
+    })
+    .await?;
     assert_eq!(
         ask(&app, &key, "get_export", json!({ "export_id": id })).await["status"],
         "expired"
@@ -470,8 +479,7 @@ async fn stopping_an_export_erases_the_copies(app: Application) -> laravel::Resu
     app.swap(Push::fake());
     let track = Track::factory().create().await?;
     let user = User::find_or_fail(track.user_id).await?;
-    let issued = AccessToken::issue(&user, TokenKind::ApiKey, "Claude").await?;
-    let key = issued.plaintext;
+    let (agent, key) = connect_agent(&user, "Claude", "photos:read").await?;
     record(&app, &track, &user, "2025-03-14").await;
     record(&app, &track, &user, "2025-03-15").await;
     let photos = track.photos().order_by(Photo::taken_on).get().await?;
@@ -522,7 +530,7 @@ async fn stopping_an_export_erases_the_copies(app: Application) -> laravel::Resu
     disk.assert_missing(&files[1]).await;
     disk.assert_missing(&files[2]).await;
 
-    // ...or revokes the key.
+    // ...or disconnects the agent.
     let file = format!("exports/{}/{}/{}.jpg", user.id, ids[2], photos[1].id);
     app.put(format!("/api/v1/exports/{}/photos/{}", ids[2], photos[1].id))
         .acting_as(&user)
@@ -530,7 +538,7 @@ async fn stopping_an_export_erases_the_copies(app: Application) -> laravel::Resu
         .await
         .assert_no_content();
     disk.assert_exists(&file).await;
-    app.delete(format!("/api/v1/api-keys/{}", issued.token.id))
+    app.delete(format!("/api/v1/connections/{}", agent.id))
         .acting_as(&user)
         .await
         .assert_no_content();

@@ -6,6 +6,7 @@ fn claims(sub: &str) -> AppleClaims {
     AppleClaims {
         sub: sub.to_owned(),
         email: Some("relay@privaterelay.appleid.com".to_owned()),
+        nonce: None,
     }
 }
 

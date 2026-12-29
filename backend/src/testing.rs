@@ -1,5 +1,10 @@
-use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
+use laravel::prelude::*;
+
+use crate::models::{AccessToken, OAuthToken, User};
+use crate::oauth::authorizations::{Authorization, Grant};
+use crate::oauth::clients::Client;
+use crate::oauth::tokens;
 
 /// Create a fresh application for tests, reading `.env.testing` or `.env` with the overrides below.
 pub fn create() -> Application {
@@ -26,4 +31,32 @@ pub fn configure() -> ApplicationBuilder {
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
+}
+
+/// An agent this person connected, and the access token it holds.
+pub async fn connect_agent(user: &User, name: &str, scope: &str) -> laravel::Result<(AccessToken, String)> {
+    let grant = Grant {
+        user_id: user.id,
+        authorization: Authorization {
+            client: Client {
+                client_id: "test".to_owned(),
+                client_name: name.to_owned(),
+                redirect_uris: Vec::new(),
+            },
+            redirect_uri: String::new(),
+            state: None,
+            scopes: scope.split(' ').map(str::to_owned).collect(),
+            code_challenge: String::new(),
+            nonce: String::new(),
+        },
+    };
+    let issued = tokens::connect(user, &grant).await?;
+    let hash = AccessToken::hash(&issued.access_token);
+    let token = OAuthToken::first_where(OAuthToken::access_hash.eq(hash))
+        .await?
+        .or_abort(404)?;
+    Ok((
+        AccessToken::find_or_fail(token.access_token_id).await?,
+        issued.access_token,
+    ))
 }

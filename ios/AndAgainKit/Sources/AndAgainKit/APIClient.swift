@@ -205,18 +205,14 @@ public final class APIClient: @unchecked Sendable {
         let _: Empty = try await send("PUT", "auth/token/push", body: Body(token: hex, sandbox: sandbox))
     }
 
-    // MARK: API keys
+    // MARK: Connected agents
 
-    public func apiKeys() async throws -> [APIKey] {
-        try await send("GET", "api-keys")
+    public func connections() async throws -> [Connection] {
+        try await send("GET", "connections")
     }
 
-    public func createAPIKey(name: String) async throws -> APIKey {
-        try await send("POST", "api-keys", json: ["name": name])
-    }
-
-    public func revokeAPIKey(_ id: Int) async throws {
-        try await sendEmpty("DELETE", "api-keys/\(id)")
+    public func disconnect(_ id: Int) async throws {
+        try await sendEmpty("DELETE", "connections/\(id)")
     }
 
     // MARK: Transport

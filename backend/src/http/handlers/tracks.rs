@@ -112,26 +112,26 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<NewTrack>,
 ) -> laravel::Result<Created<TrackResource>> {
+    let track = add(&user, input).await?;
+    Ok(Created(resource(&user, track).await?))
+}
+
+pub async fn add(user: &User, input: NewTrack) -> laravel::Result<Track> {
     if let Some(id) = input.id
         && let Some(existing) = Track::find(id).await?
     {
         laravel::abort_if(existing.user_id != user.id, 409)?;
-        return Ok(Created(resource(&user, existing).await?));
+        return Ok(existing);
     }
 
     let id = input.id.unwrap_or_else(laravel::str::uuid7);
     let (reminder, position, notify_new_photos) = (input.reminder.clone(), input.position, input.notify_new_photos);
     // One transaction, so a crash between the two inserts can't leave a track with no owner row...
     let created = db::transaction(async |_| {
-        let track = create!(Track {
-            id,
-            user: &user,
-            ..input
-        })
-        .await?;
+        let track = create!(Track { id, user, ..input }).await?;
         create!(TrackMember {
             track: &track,
-            user: &user,
+            user,
             reminder,
             position,
             notify_new_photos,
@@ -140,18 +140,16 @@ pub async fn store(
         Ok(track)
     })
     .await;
-    let track = match created {
-        Ok(track) => track,
+    match created {
+        Ok(track) => Ok(track),
         // A retry that raced past the lookup above...
         Err(error) if db::is_unique_violation(&error) => {
             let existing = Track::find_or_fail(id).await?;
             laravel::abort_if(existing.user_id != user.id, 409)?;
-            existing
+            Ok(existing)
         }
-        Err(error) => return Err(error),
-    };
-
-    Ok(Created(resource(&user, track).await?))
+        Err(error) => Err(error),
+    }
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, track: Track) -> laravel::Result<Json<TrackResource>> {
