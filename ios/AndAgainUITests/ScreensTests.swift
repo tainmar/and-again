@@ -103,6 +103,9 @@ final class ScreensTests: XCTestCase {
         open("Settings")
         XCTAssert(app.buttons["Sign out"].waitForExistence(timeout: 10))
         keep("16 settings")
+        app.buttons["Connect an AI agent"].tap()
+        XCTAssert(app.buttons["Copy the prompt"].waitForExistence(timeout: 10))
+        keep("17 connect an agent")
     }
 
     /// A tap opens a photo, and a long press still offers to delete it.
