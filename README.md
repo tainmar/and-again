@@ -16,7 +16,8 @@ ios/       SwiftUI app (iOS 17+), project generated with XcodeGen
 |---|---|---|
 | Accounts | Sign in with Apple → server issues a device token (`aad_…`) | No passwords. App Store requires account deletion: `DELETE /api/v1/me` |
 | Tracks + photo index | Postgres | Lets agents see which days exist; follows the user across devices. **No per-day limit**: a day holds any number of photos, ordered by capture time |
-| Pixels | Per track: **Apple Photos** album, **iCloud** (user's private CloudKit DB), **Google Drive** (`drive.file` scope, REST + PKCE, no SDK), or **& again Cloud** (S3-compatible bucket) | Only & again Cloud puts images on our servers |
+| Pixels | Per track: **iCloud** (user's private CloudKit DB), **& again Cloud** (S3-compatible bucket), or **Google Drive** (`drive.file` scope, REST + PKCE, no SDK; hidden until it is configured) | Only & again Cloud puts images on our servers |
+| Copies in Apple Photos | Optional, per track and per phone, off by default: each photo taken with the camera is also added to an album | An extra to browse and manage. The app never reads it back, so deleting it there loses nothing |
 | Playback copies | On-device cache (1440 px JPEGs) | Playing 3,000 frames straight from PhotoKit/CloudKit/Drive would stall |
 | First run | Three posters, the first photo, why reminders, and only then Sign in with Apple. No form: the photo makes the track ("Me" for a selfie, "My pet" for a cat or dog), with a random reminder and iCloud storage. With one track, its screen is the home screen; a second one is offered after three days of photos | The track and its photo wait on the phone (`Milestones`, `Outbox`) until there is an account, so closing the app halfway loses nothing |
 | Look | Bauhaus: taking is the blue circle, a photo the red square, playing the yellow triangle, everywhere. Futura, square corners. All of it in `ios/AndAgain/Design` | Kandinsky's shapes and colours, for an app that does three things |
@@ -58,6 +59,7 @@ GET    /api/v1/tracks        POST /api/v1/tracks   GET|PATCH|DELETE /api/v1/trac
 GET    /api/v1/tracks/{id}/photos?from&to&changed_since&limit&cursor  → {data, next_cursor}
 POST   /api/v1/tracks/{id}/photos                 multipart photo + taken_on (+ captured_at, id); same id twice = no-op
 GET|PATCH|DELETE /api/v1/tracks/{id}/photos/{photo}     DELETE = soft delete (7-day restore on cloud); ?permanently=true erases the image now
+POST   /api/v1/tracks/{id}/moves                  the app copied every photo to another storage of the owner; {storage, device_refs}
 POST   /api/v1/tracks/{id}/restore   POST /api/v1/tracks/{id}/photos/{photo}/restore
 GET|DELETE /api/v1/recently-deleted              list with purges_at · erase every image now (rows stay soft-deleted)
 DELETE /api/v1/tracks/{id}/photos/{photo}/blob    device confirms it moved an inbox photo
@@ -172,8 +174,9 @@ The app talks to `https://and-again.procrastination.land` and starts with a sign
   No PII, screenshots or view hierarchy are sent.
 - **Google Drive** appears as a storage choice only when `GoogleClientID` (and its reversed URL scheme) is
   set in `Info.plist`.
-- New tracks default to **iCloud**: it follows the person to a new phone. Apple Photos remains a choice, but
-  its references are per-device (see Status).
+- New tracks default to **iCloud**: it follows the person to a new phone. Apple Photos used to be a storage too, but
+  its references are per-device, so a new phone can't find the photos. It is no longer offered. Tracks still in it
+  work, and offer to move to iCloud: the phone copies every photo there itself, and only then does the track change over.
 
 Taking a photo writes the full-resolution JPEG to an on-disk outbox first. Storing it in the track's
 storage and recording it on the server are then retried until each succeeds, so a dead network, a
@@ -209,5 +212,4 @@ iPhone 17 Pro and in dark on an iPhone SE, and keeps the pictures as the `screen
 - Sharing limits: no ownership transfer (if the owner deletes their account, the shared track and everyone's photos
   go with it); moving a track to & again Cloud, or sending an agent the photos it asked for, runs in the foreground only; photos whose originals live only on
   another device can't be uploaded from this one.
-- Not built yet: multi-device reconciliation for Photos-library tracks (PHAsset IDs are per device),
-  manual alignment nudging UI, background inbox draining, Android.
+- Not built yet: manual alignment nudging UI, background inbox draining, Android.

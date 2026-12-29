@@ -1,5 +1,5 @@
 use laravel::auth::Authenticate;
-use laravel::http::middleware::{LimitUploads, Throttle, Timeout, ValidateSignature};
+use laravel::http::middleware::{LimitBody, LimitUploads, Throttle, Timeout, ValidateSignature};
 use laravel::prelude::*;
 
 use crate::http::guards::{Agents, DeviceTokens};
@@ -86,6 +86,10 @@ pub fn routes(route: &mut Router) {
                 route.patch("/tracks/{track}", tracks::update).middleware(slow());
                 route.delete("/tracks/{track}", tracks::destroy).middleware(slow());
                 route.post("/tracks/{track}/restore", track_restorations::store);
+                // Tens of thousands of photos, each with its new place...
+                route
+                    .post("/tracks/{track}/moves", crate::http::handlers::track_moves::store)
+                    .middleware((LimitBody::megabytes(10), slow()));
                 route.post("/tracks/{track}/photos/{photo}/restore", photo_restorations::store);
                 route.get("/recently-deleted", recently_deleted::index);
                 route

@@ -41,7 +41,9 @@ struct TrackDetailView: View {
                     .tint(.frameRed)
                     .padding(16)
                 }
-                if let home, Playback.dayCount(photos) >= 3, !model.milestones.declinedSecondTrack {
+                if track.storage == .photos && track.isOwner && model.hasStoredPhotos(in: track) {
+                    MoveToICloudOffer(track: track)
+                } else if let home, Playback.dayCount(photos) >= 3, !model.milestones.declinedSecondTrack {
                     SecondTrackOffer(accept: { home.show(.newTrack) }, decline: model.declineSecondTrack)
                 }
                 if photos.count > 1, let first = photos.first {
@@ -68,9 +70,10 @@ struct TrackDetailView: View {
                             presenting: deleting) { photo in
             Button("Delete photo", role: .destructive) { Task { await model.delete(photo, in: track) } }
         } message: { _ in
-            Text(track.storage == .andAgainCloud
-                 ? "You can restore it from Settings › Recently deleted for 7 days."
-                 : "It is also deleted from where this track keeps its photos. & again can't bring it back.")
+            let fate = track.storage == .andAgainCloud
+                ? "You can restore it from Settings › Recently deleted for 7 days."
+                : "It is also deleted from where this track keeps its photos. & again can't bring it back."
+            Text(model.copiesToAlbum(track) ? "\(fate) Its copy in Apple Photos stays." : fate)
         }
         .task(id: track.membersCount) {
             if track.isShared { await model.loadMembers(of: track) }
@@ -301,6 +304,45 @@ private struct SecondTrackOffer: View {
         .foregroundStyle(Color.coal)
         .padding(16)
         .background(Color.playYellow)
+    }
+}
+
+/// For tracks from when Apple Photos was a storage of its own.
+private struct MoveToICloudOffer: View {
+    let track: Track
+    @Environment(AppModel.self) private var model
+    @State private var progress: (done: Int, total: Int)?
+    @State private var missing = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Keep these for your next iPhone").font(.heading).textCase(.lowercase)
+            Text("This track's photos are in Apple Photos, where a new iPhone can't find them again. In your iCloud, they follow you. The album stays as it is, and new photos still go there too.")
+                .font(.text)
+            if let progress {
+                ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1))) {
+                    Text("Copying \(progress.done) of \(progress.total)… Keep the app open.")
+                }
+                .tint(.coal)
+            } else {
+                Button("Move to iCloud", action: start).buttonStyle(.block(.coal, text: .chalk))
+            }
+            if missing > 0 {
+                Text("^[\(missing) photo](inflect: true) can't be found on this iPhone, so nothing has moved. Try again on the iPhone that took them, or delete them.")
+                    .font(.small)
+            }
+        }
+        .foregroundStyle(Color.coal)
+        .padding(16)
+        .background(Color.playYellow)
+    }
+
+    private func start() {
+        progress = (0, 0)
+        Task {
+            missing = await model.moveToICloud(track) { done, total in progress = (done, total) }
+            progress = nil
+        }
     }
 }
 

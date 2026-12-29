@@ -78,6 +78,17 @@ public final class APIClient: @unchecked Sendable {
             : try await send("PATCH", path, body: track.personalSettings)
     }
 
+    /// The phone copied every photo to another of the owner's storages. `places` says where each one is now;
+    /// the server refuses if one is missing.
+    public func moveTrack(_ id: UUID, to storage: StorageKind, places: [UUID: String]) async throws {
+        struct Body: Encodable {
+            let storage: StorageKind
+            let deviceRefs: [String: String]
+        }
+        let refs = Dictionary(uniqueKeysWithValues: places.map { ($0.key.uuidString.lowercased(), $0.value) })
+        try await sendEmpty("POST", "tracks/\(id.uuidString.lowercased())/moves", body: Body(storage: storage, deviceRefs: refs))
+    }
+
     /// Moves the track to Recently Deleted for 7 days, or erases it now with `permanently`.
     public func deleteTrack(_ id: UUID, permanently: Bool = false) async throws {
         try await sendEmpty("DELETE", "tracks/\(id.uuidString.lowercased())", query: Self.deletion(permanently))
@@ -251,6 +262,13 @@ public final class APIClient: @unchecked Sendable {
 
     private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String, body: B) async throws -> T {
         try await perform(request(method, path, query: [], body: Self.encoder.encode(body), contentType: "application/json"))
+    }
+
+    private func sendEmpty<B: Encodable>(_ method: String, _ path: String, body: B) async throws {
+        let (data, response) = try await session.data(
+            for: request(method, path, query: [], body: Self.encoder.encode(body), contentType: "application/json")
+        )
+        try Self.check(data: data, response: response)
     }
 
     func sendEmpty(_ method: String, _ path: String, query: [URLQueryItem] = []) async throws {

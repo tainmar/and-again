@@ -7,6 +7,8 @@ public enum Subject: String, Codable, CaseIterable, Sendable {
 /// Where a track's pixels live. Only `andAgainCloud` keeps them on the and-again server.
 public enum StorageKind: String, Codable, CaseIterable, Sendable {
     case andAgainCloud = "and_again_cloud"
+    /// Apple Photos. No longer offered, because a new iPhone can't find the photos there again, but older
+    /// tracks may still use it until their owner moves them to iCloud.
     case photos
     case icloud
     case googleDrive = "google_drive"
@@ -104,8 +106,7 @@ public struct Track: Codable, Identifiable, Equatable, Sendable {
         id: UUID = UUID(),
         name: String,
         subject: Subject = .person,
-        // iCloud by default: it follows the person to a new phone. Photos-library references are
-        // per-device local identifiers, so a new phone can't find those pictures by reference...
+        // It follows the person to a new phone...
         storage: StorageKind = .icloud,
         guides: Guides = .default,
         reminder: Reminder = .default,

@@ -1,7 +1,7 @@
 import AndAgainKit
 import Foundation
 
-/// What this phone remembers about getting started. A file and not UserDefaults, which the privacy
+/// What this phone remembers about its person. A file and not UserDefaults, which the privacy
 /// manifest would have to declare.
 struct Milestones: Codable, Equatable {
     /// Made before signing in; goes to the server at the next sync.
@@ -12,6 +12,9 @@ struct Milestones: Codable, Equatable {
     var explainedReminders = false
     /// "No thanks" to a second track.
     var declinedSecondTrack = false
+    /// Tracks whose photos also go to an album in Apple Photos. Optional, because a file written before this
+    /// existed must still open.
+    var albumCopies: Set<UUID>?
 
     private static let file = URL.applicationSupportDirectory.appending(path: "milestones.json")
 

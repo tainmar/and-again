@@ -2,8 +2,9 @@ import AndAgainKit
 import Photos
 import UIKit
 
-/// One album per track in the user's Photos library ("& again · Rex"). References are PHAsset
-/// local identifiers, which are per-device: a new phone can't find these photos again.
+/// One album per track in the user's Photos library ("& again · Rex"), for the extra copies someone can
+/// ask for. Older tracks have their only originals here: references are PHAsset local identifiers, which are
+/// per-device, so a new phone can't find those again.
 struct PhotosLibraryStore: PhotoStore {
     func save(_ jpeg: Data, photo: UUID, track: Track, day: Day, capturedAt: Date) async throws -> String {
         // With access to selected photos only, iOS lets the app add photos but not make albums...
@@ -26,9 +27,10 @@ struct PhotosLibraryStore: PhotoStore {
     }
 
     func load(_ reference: String) async throws -> Data {
-        _ = try await authorize()
+        let access = try await authorize()
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [reference], options: nil).firstObject else {
-            throw PhotoStoreError.notFound
+            // It may just be one of the photos the person didn't select...
+            throw access == .limited ? PhotoStoreError.notAuthorized("all your photos") : .notFound
         }
         let options = PHImageRequestOptions()
         options.isNetworkAccessAllowed = true
@@ -53,7 +55,8 @@ struct PhotosLibraryStore: PhotoStore {
         }
     }
 
-    private func authorize() async throws -> PHAuthorizationStatus {
+    @discardableResult
+    func authorize() async throws -> PHAuthorizationStatus {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else {
             throw PhotoStoreError.notAuthorized("your photo library")

@@ -35,6 +35,7 @@ async fn users_create_a_track_with_guides_and_a_random_reminder(app: Application
         .json(json!({ "name": "Quiet", "notify_new_photos": false }))
         .await
         .assert_created()
+        .assert_json_path("storage", "icloud")
         .assert_json_path("notify_new_photos", false);
 
     Ok(())

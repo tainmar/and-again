@@ -8,9 +8,7 @@ struct ICloudStore: PhotoStore {
     private var database: CKDatabase { CKContainer.default().privateCloudDatabase }
 
     func save(_ jpeg: Data, photo: UUID, track: Track, day: Day, capturedAt: Date) async throws -> String {
-        guard try await CKContainer.default().accountStatus() == .available else {
-            throw PhotoStoreError.notAuthorized("iCloud (sign in under Settings)")
-        }
+        try await checkAccount()
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
         try jpeg.write(to: file)
@@ -26,6 +24,27 @@ struct ICloudStore: PhotoStore {
 
         let saved = try await database.save(record)
         return saved.recordID.recordName
+    }
+
+    /// Where the photos are that a stopped move already copied, without downloading them.
+    func places(of photos: [UUID]) async throws -> [UUID: String] {
+        try await checkAccount()
+        var places: [UUID: String] = [:]
+        // CloudKit answers for 400 records at most...
+        for start in stride(from: 0, to: photos.count, by: 200) {
+            let batch = photos[start..<min(start + 200, photos.count)]
+            let names = batch.map { CKRecord.ID(recordName: $0.uuidString) }
+            for (id, result) in try await database.records(for: names, desiredKeys: []) {
+                if case .success = result, let photo = UUID(uuidString: id.recordName) { places[photo] = id.recordName }
+            }
+        }
+        return places
+    }
+
+    private func checkAccount() async throws {
+        guard try await CKContainer.default().accountStatus() == .available else {
+            throw PhotoStoreError.notAuthorized("iCloud (sign in under Settings)")
+        }
     }
 
     func load(_ reference: String) async throws -> Data {
