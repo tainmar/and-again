@@ -154,6 +154,7 @@ final class ScreensTests: XCTestCase {
 
     /// The copies are off until someone asks for them. The app says so when one fails.
     func testCopiesInApplePhotos() {
+        app.resetAuthorizationStatus(for: .photos)
         signIn(as: "album-\(UUID())")
         XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 20))
         open("Customize")
@@ -168,6 +169,55 @@ final class ScreensTests: XCTestCase {
         access.tap()
         XCTAssert(copies.waitForExistence(timeout: 10))
         XCTAssertEqual(copies.value as? String, "1")
+        saveAndTakePhoto()
+        keep("41 home, after a copy")
+
+        open("Customize")
+        scroll(to: copies)
+        XCTAssertEqual(copies.value as? String, "1", "the choice was forgotten, or the copy failed")
+    }
+
+    /// iOS never asks the same question twice, so a refusal has to lead to Settings.
+    func testCopiesRefused() {
+        app.resetAuthorizationStatus(for: .photos)
+        signIn(as: "album-\(UUID())")
+        XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 20))
+        open("Customize")
+        let copies = app.switches["Also save to Apple Photos"]
+        scroll(to: copies)
+        copies.switches.firstMatch.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let refuse = springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
+        XCTAssert(refuse.waitForExistence(timeout: 30), "iOS didn't ask for the photos")
+        refuse.tap()
+        let off = app.alerts["Photos access is off"]
+        XCTAssert(off.waitForExistence(timeout: 10))
+        XCTAssert(off.buttons["Open Settings"].exists)
+        keep("44 photos access is off")
+        off.buttons["Not now"].tap()
+        XCTAssertEqual(copies.value as? String, "0")
+
+        // The second time, the app asks only to add photos, which iOS still puts to the person...
+        copies.switches.firstMatch.tap()
+        let add = springboard.buttons["Allow"].firstMatch
+        XCTAssert(add.waitForExistence(timeout: 10), "iOS didn't ask to only add photos")
+        add.tap()
+        XCTAssert(app.buttons["Open Settings"].waitForExistence(timeout: 10), "nothing says that there is no album")
+        XCTAssertEqual(copies.value as? String, "1")
+        keep("45 copies without an album")
+        saveAndTakePhoto()
+        open("Customize")
+        scroll(to: copies)
+        XCTAssertEqual(copies.value as? String, "1", "the choice was forgotten, or the copy failed")
+    }
+
+    private func saveAndTakePhoto() {
+        // On iPhone Duo the bar with Cancel and Save goes away when the list scrolls...
+        for _ in 0..<8 where !app.buttons["Save"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.7)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
         app.buttons["Save"].tap()
 
         XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 10))
@@ -178,11 +228,6 @@ final class ScreensTests: XCTestCase {
         app.buttons["Use photo"].tap()
         XCTAssert(app.buttons["Take another"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5), "the photo wasn't copied")
-        keep("41 home, after a copy")
-
-        open("Customize")
-        scroll(to: copies)
-        XCTAssertEqual(copies.value as? String, "1", "the choice was forgotten, or the copy failed")
     }
 
     /// The simulator has no iCloud account, so the move stops there, and nothing may be lost.

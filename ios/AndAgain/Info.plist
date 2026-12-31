@@ -18,7 +18,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>&amp; again uses the camera to take your daily photo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>&amp; again reads photos you choose to import, and plays back tracks stored in your library.</string>
+	<string>&amp; again saves your daily photos to an album if you ask for it, and reads the dates of photos you import.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>&amp; again saves your daily photos to an album in your library.</string>
 	<key>AndAgainAPIURL</key><string>$(AND_AGAIN_API_URL)</string>

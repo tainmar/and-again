@@ -577,8 +577,7 @@ final class AppModel {
     /// An extra for the person to keep or delete. The app never reads it back, so losing it loses nothing.
     private func copyToAlbum(_ jpeg: Data, of pending: PendingCapture, in track: Track) async {
         do {
-            _ = try await PhotosLibraryStore()
-                .save(jpeg, photo: pending.id, track: track, day: pending.day, capturedAt: pending.capturedAt)
+            try await PhotosLibraryStore().copy(jpeg, of: track, capturedAt: pending.capturedAt)
         } catch PhotoStoreError.notAuthorized {
             // Said once, not at every photo...
             setAlbumCopies(false, for: track)
