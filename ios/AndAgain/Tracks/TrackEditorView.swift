@@ -1,5 +1,4 @@
 import AndAgainKit
-import Photos
 import SwiftUI
 
 struct TrackEditorView: View {
@@ -11,7 +10,8 @@ struct TrackEditorView: View {
     @State private var latest: UIImage?
     @State private var isCustomizing = false
     @State private var copiesToAlbum = false
-    @State private var hasLimitedAccess = false
+    @State private var copyPlace = PhotosLibraryStore.copyPlace
+    @State private var isPhotosAccessOff = false
 
     private var saved: Track? { model.tracks.first { $0.id == track.id } }
     private var isNew: Bool { saved == nil }
@@ -91,7 +91,13 @@ struct TrackEditorView: View {
                     .disabled(isSaving || (track.isOwner && track.name.trimmingCharacters(in: .whitespaces).isEmpty))
                 }
             }
-            .onAppear { copiesToAlbum = model.copiesToAlbum(track) }
+            .onAppear { copiesToAlbum = model.copiesToAlbum(track) && copyPlace != nil }
+            .alert("Photos access is off", isPresented: $isPhotosAccessOff) {
+                Button("Open Settings", action: openSettings)
+                Button("Not now", role: .cancel) {}
+            } message: {
+                Text("In Settings, tap Photos. Full Access lets & again make an album. Add Photos Only saves your photos without one.")
+            }
             .task {
                 if let last = model.photos[track.id]?.last { latest = await model.frame(for: last, in: track) }
             }
@@ -161,9 +167,14 @@ struct TrackEditorView: View {
             Section {
                 Toggle("Also save to Apple Photos", isOn: Binding(get: { copiesToAlbum }, set: setCopiesToAlbum))
             } footer: {
-                Text(hasLimitedAccess
-                     ? "Photos you take on this iPhone also go to your library. For an album, allow access to all photos in the Settings app."
-                     : "Photos you take on this iPhone also go to an album named after the track. Deleting them there changes nothing here.")
+                if copiesToAlbum && copyPlace == .library {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Photos you take on this iPhone also go to your library, without an album. An album needs Full Access to Photos.")
+                        Button("Open Settings", action: openSettings).font(.strong).underline()
+                    }
+                } else {
+                    Text("Photos you take on this iPhone also go to an album named after the track. Deleting them there changes nothing here.")
+                }
             }
         }
     }
@@ -173,13 +184,18 @@ struct TrackEditorView: View {
         copiesToAlbum = isOn
         guard isOn else { return }
         Task {
-            do {
-                hasLimitedAccess = try await PhotosLibraryStore().authorize() == .limited
-            } catch {
+            copyPlace = await PhotosLibraryStore.askForCopies()
+            if copyPlace == nil {
                 copiesToAlbum = false
-                model.lastError = "Allow access to all your photos in the Settings app, then try again."
+                isPhotosAccessOff = true
             }
         }
+    }
+
+    /// iOS restarts the app when its access changes, which closes this screen. So the choice is kept first.
+    private func openSettings() {
+        if !isNew { model.setAlbumCopies(true, for: track) }
+        UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
     }
 
     private var storageFooter: String {

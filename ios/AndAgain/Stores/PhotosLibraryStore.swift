@@ -9,7 +9,40 @@ struct PhotosLibraryStore: PhotoStore {
     func save(_ jpeg: Data, photo: UUID, track: Track, day: Day, capturedAt: Date) async throws -> String {
         // With access to selected photos only, iOS lets the app add photos but not make albums...
         let access = try await authorize()
-        let album = access == .limited ? nil : try await self.album(for: track)
+        return try await add(jpeg, capturedAt: capturedAt, to: access == .limited ? nil : album(for: track))
+    }
+
+    // MARK: Extra copies
+
+    /// Where iOS lets the app put copies. An album takes access to the whole library; adding a photo to the
+    /// library doesn't.
+    enum CopyPlace { case album, library }
+
+    static var copyPlace: CopyPlace? {
+        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+        case .authorized: .album
+        case .limited: .library
+        default: PHPhotoLibrary.authorizationStatus(for: .addOnly) == .authorized ? .library : nil
+        }
+    }
+
+    /// iOS asks each question once, and answers for the person after that. Importing photos asks the first one
+    /// too, so it may have been refused long before anyone wanted an album. Then the smaller one is left.
+    static func askForCopies() async -> CopyPlace? {
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        } else if copyPlace == nil {
+            _ = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        }
+        return copyPlace
+    }
+
+    func copy(_ jpeg: Data, of track: Track, capturedAt: Date) async throws {
+        guard let place = await Self.askForCopies() else { throw PhotoStoreError.notAuthorized("your photo library") }
+        _ = try await add(jpeg, capturedAt: capturedAt, to: place == .album ? album(for: track) : nil)
+    }
+
+    private func add(_ jpeg: Data, capturedAt: Date, to album: PHAssetCollection?) async throws -> String {
         let created = Identifier()
 
         try await PHPhotoLibrary.shared().performChanges {
@@ -55,8 +88,7 @@ struct PhotosLibraryStore: PhotoStore {
         }
     }
 
-    @discardableResult
-    func authorize() async throws -> PHAuthorizationStatus {
+    private func authorize() async throws -> PHAuthorizationStatus {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else {
             throw PhotoStoreError.notAuthorized("your photo library")
