@@ -11,7 +11,7 @@ struct TakePhotoIntent: CameraCaptureIntent {
     static let contextSize = 3000
 
     static let title: LocalizedStringResource = "Take a photo"
-    static let description = IntentDescription("Opens the & again camera, also while the iPhone is locked.")
+    static let description = IntentDescription("Opens the & again camera, even on a locked phone.")
 
     /// Set by the app.
     @MainActor static var openCamera: () -> Void = {}

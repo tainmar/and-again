@@ -143,6 +143,7 @@ To run it on your own iPhone from Xcode, set your team (`DEVELOPMENT_TEAM` in `p
 
 `.github/workflows/testflight.yml` builds, signs and uploads the app on every merge to `main` that changes
 `ios/`, or by hand: GitHub → Actions → TestFlight → Run workflow. No Mac, certificate or provisioning profile to manage: Apple keeps the certificate (cloud signing).
+The `AndAgainKit` tests run first, on Linux: one of them stops the words Apple refuses in App Intents (ITMS-90626).
 GitHub shows the button once the workflow is on `main`. Set up once:
 
 1. **App ID** (developer.apple.com → Identifiers): first register the iCloud container
