@@ -40,6 +40,9 @@ struct UnsortedPhotoView: View {
 
     private func sort(into track: Track?) {
         isBusy = true
-        Task { await model.sort(photo, into: track) }
+        Task {
+            await model.sort(photo, into: track)
+            isBusy = false // Still here if it failed.
+        }
     }
 }

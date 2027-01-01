@@ -17,6 +17,8 @@ struct CaptureView: View {
     @State private var ghostOpacity = 0.35
     @State private var ghost: UIImage?
     @State private var captured: UIImage?
+    /// Of the photo just taken, so that saving it twice doesn't add it twice.
+    @State private var photoID = UUID()
     @State private var isSaving = false
 
     init(track: Track, onFirstPhoto: (@MainActor (UIImage?, Bool) async -> Void)? = nil) {
@@ -146,7 +148,7 @@ struct CaptureView: View {
             .accessibilityLabel(isFirst ? "Later" : "Close")
             .disabled(isSaving)
             Spacer()
-            Button { Task { captured = await takePhoto() } } label: { Lens().frame(width: 88) }
+            Button { Task { await takePhoto() } } label: { Lens().frame(width: 88) }
                 .buttonStyle(.tile)
                 .disabled(!camera.isAuthorized || camera.isCapturing)
                 .opacity(camera.isAuthorized ? 1 : 0.35)
@@ -162,8 +164,9 @@ struct CaptureView: View {
         }
     }
 
-    private func takePhoto() async -> UIImage? {
-        await camera.capture().flatMap(UIImage.init(data:))
+    private func takePhoto() async {
+        captured = await camera.capture().flatMap(UIImage.init(data:))
+        photoID = UUID()
     }
 
     private func close() {
@@ -181,9 +184,11 @@ struct CaptureView: View {
             if let onFirstPhoto {
                 await onFirstPhoto(captured, camera.position == .front)
             } else {
-                await model.capture(captured, for: track, source: .camera)
+                // On the phone, that is: it goes up after this.
+                let isSaved = await model.capture(captured, for: track, source: .camera, id: photoID)
                 isSaving = false
-                dismiss()
+                // Closing would lose the only copy. The reason is on screen by now...
+                if isSaved { dismiss() } else { await camera.start() }
             }
         }
     }

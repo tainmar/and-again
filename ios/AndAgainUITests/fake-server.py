@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Just enough of the API for the UI tests, on http://localhost:8000. The token is the account:
-"one" has one track, "several" has three, "old" has one in Apple Photos, "album-…" one of its own, and any
-other starts with nothing. Nothing is kept between runs."""
+"one" has one track, "several" has three, "old" has one in Apple Photos, "album-…" one of its own, "slow-…" too,
+with uploads that take half a minute, and any other starts with nothing. Nothing is kept between runs."""
 import json
 import re
 import struct
+import time
 import uuid
 import zlib
 from datetime import datetime, timedelta, timezone
@@ -92,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
         if path[0] == "face":
             return self.answer(face(int(path[1].removesuffix(".png"))), "image/png")
         token = self.headers["Authorization"].removeprefix("Bearer ")
-        mine = ACCOUNTS.setdefault(token, account([ME], [range(1, 9)]) if token.startswith("album") else account([], []))
+        mine = ACCOUNTS.setdefault(token, account([ME], [range(1, 9)]) if token.startswith(("album", "slow")) else account([], []))
         match (self.command, path):
             case ("GET", ["me"]):
                 self.answer({"id": 1, "name": "Ada", "email": "ada@example.com"})
@@ -110,6 +111,8 @@ class Handler(BaseHTTPRequestHandler):
             case ("GET", ["tracks", which, "photos"]):
                 self.answer({"data": mine["photos"][which], "next_cursor": None})
             case ("POST", ["tracks", which, "photos"]):
+                if token.startswith("slow"):
+                    time.sleep(30)
                 if self.headers["Content-Type"].startswith("multipart"):
                     fields = re.findall(rb'name="(\w+)"\r\n\r\n([^\r]*)', sent)
                     new = photo(which, 0, 0) | {name.decode(): value.decode() for name, value in fields}

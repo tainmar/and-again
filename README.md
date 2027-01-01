@@ -183,8 +183,9 @@ The app talks to `https://and-again.procrastination.land` and starts with a sign
 
 Taking a photo writes the full-resolution JPEG to an on-disk outbox first. Storing it in the track's
 storage and recording it on the server are then retried until each succeeds, so a dead network, a
-signed-out iCloud or an expired Drive token never loses a picture. Such a photo shows like any other,
-and the home screen says "N photos waiting to upload".
+signed-out iCloud or an expired Drive token never loses a picture. The camera closes as soon as the photo is in
+the outbox; the upload goes on by itself, for as long as iOS lets it once someone leaves the app. Such a photo shows
+like any other, and the home screen says "Uploading" or "N photos waiting to upload".
 
 `cd ios/AndAgainKit && swift test` runs the shared logic's tests on macOS or Linux. The UI tests walk through the
 first run and the main screens in the simulator, against `AndAgainUITests/fake-server.py`. CI does so in light on an
