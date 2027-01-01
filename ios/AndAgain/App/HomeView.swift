@@ -87,7 +87,14 @@ struct HomeView: View {
 
     @ViewBuilder
     private var waitingUploads: some View {
-        if !model.waiting.isEmpty && !model.isSyncing {
+        if model.isUploading {
+            Label("Uploading. You can keep using & again", systemImage: "arrow.up")
+                .font(.small)
+                .foregroundStyle(Color.paper)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Color.ink)
+        } else if !model.waiting.isEmpty && !model.isSyncing {
             Button { Task { await model.sync() } } label: {
                 Label("^[\(model.waiting.count) photo](inflect: true) waiting to upload. Try again", systemImage: "arrow.triangle.2.circlepath")
                     .font(.small)

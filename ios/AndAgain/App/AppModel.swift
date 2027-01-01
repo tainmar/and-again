@@ -17,6 +17,7 @@ final class AppModel {
     /// Photos taken on this phone that haven't reached their storage and the server yet. They are in
     /// `photos` like the others: whoever just took today's photo must not be asked for it again.
     private(set) var waiting: Set<UUID> = []
+    var isUploading: Bool { !delivering.isEmpty }
     private(set) var milestones = Milestones.load()
     /// Nil until iOS has answered.
     private(set) var reminderPermission: UNAuthorizationStatus?
@@ -44,6 +45,8 @@ final class AppModel {
     private let loose = LoosePhotos(in: .applicationSupportDirectory.appending(path: "loose"))
     private var isSorting = false
     private var delivering: Set<UUID> = []
+    /// Photos that left the outbox since the app started, for a sync whose lists are older than that.
+    private var settled: Set<UUID> = []
     private var movingToICloud: Set<UUID> = []
     private var announcedRequests: Set<UUID> = []
     private var cameraAfterSync: CameraRequest?
@@ -279,11 +282,21 @@ final class AppModel {
             let current = try await api.tracks().sorted { $0.position < $1.position }
             // Photos first: a track that appears without them asks for a photo that was already taken...
             for track in current {
+                // While the list is on its way, one photo may land and another be taken: hence before and after...
+                var unsent = await outbox.all()
                 let stored = try await api.allPhotos(in: track.id)
-                let known = Set(stored.map(\.id))
-                let unsent = await outbox.all().filter { $0.track == track.id }
-                waiting.formUnion(unsent.map(\.id))
-                photos[track.id] = Playback.ordered(stored + unsent.map(\.photo).filter { !known.contains($0.id) })
+                unsent += await outbox.all()
+                var missing: [UUID: Photo] = [:]
+                for pending in unsent where pending.track == track.id {
+                    if settled.contains(pending.id) {
+                        missing[pending.id] = photos[track.id]?.first { $0.id == pending.id }
+                    } else {
+                        waiting.insert(pending.id)
+                        missing[pending.id] = pending.photo
+                    }
+                }
+                for photo in stored { missing[photo.id] = nil }
+                photos[track.id] = Playback.ordered(stored + missing.values)
             }
             tracks = current
             hasLoaded = true
@@ -468,6 +481,8 @@ final class AppModel {
     /// then switches storage. Running it again resumes: uploaded photos are skipped. Returns how
     /// many photos aren't on this device; unless that is zero, the track stays where it is.
     func moveToCloud(_ track: Track, progress: (Int, Int) -> Void) async -> Int {
+        // One on its way to the old storage would be left behind there...
+        while isUploading, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
         // Photos still in the outbox go straight to the new storage...
         let pending = (photos[track.id] ?? []).filter { !$0.hasBlob && !waiting.contains($0.id) }
         var missing = 0
@@ -725,7 +740,8 @@ final class AppModel {
     /// disk before anything else, so no failure after this point loses the picture: storing it in the
     /// track's storage and recording it on the server are each retried until they succeed (the
     /// client-generated ID makes retries idempotent). Only a definitive server refusal drops it.
-    /// True once it is there.
+    /// True once it is on disk. A photo from the camera goes up after that, on its own: on a slow connection
+    /// it takes minutes, and nobody should have to wait for it.
     @discardableResult
     func capture(_ image: UIImage, for track: Track, source: PhotoSource, capturedAt: Date = Date(), id: UUID = UUID()) async -> Bool {
         guard let jpeg = image.jpegData(compressionQuality: 0.9) else { return false }
@@ -747,10 +763,32 @@ final class AppModel {
         waiting.insert(pending.id)
         replace(pending.photo)
         NotificationScheduler.cancel(track: track.id, day: day)
-        // The ones picked from the library are there already...
-        if source == .camera && copiesToAlbum(track) { await copyToAlbum(jpeg, of: pending, in: track) }
-        await deliver(pending.id, to: track, isNew: true)
+        guard source == .camera else {
+            // Many can come at once, so they go up one by one...
+            await deliver(pending.id, to: track, isNew: true)
+            return true
+        }
+        // The ones picked from the library are in Apple Photos already...
+        if copiesToAlbum(track) { Task { await copyToAlbum(jpeg, of: pending, in: track) } }
+        Task { await upload(pending.id, to: track) }
         return true
+    }
+
+    /// A connection that drops is often back in a moment. After that, the next sync tries again.
+    private func upload(_ id: UUID, to track: Track) async {
+        await deliver(id, to: track, isNew: true)
+        for pause in [5, 30] {
+            guard isSignedIn, waiting.contains(id) else { return }
+            try? await Task.sleep(for: .seconds(pause))
+            // Its storage may have changed meanwhile...
+            guard waiting.contains(id), let current = tracks.first(where: { $0.id == track.id }) else { return }
+            await deliver(id, to: current, isNew: false)
+        }
+    }
+
+    private func settle(_ id: UUID) {
+        settled.insert(id)
+        waiting.remove(id)
     }
 
     private func keepForLater(_ jpeg: Data, _ photo: LoosePhoto) async -> Bool {
@@ -796,10 +834,12 @@ final class AppModel {
         // A sync can start while the photo just taken is still on its way: one attempt at a time...
         guard delivering.insert(id).inserted else { return }
         defer { delivering.remove(id) }
+        let time = BackgroundTime()
+        defer { time.end() }
         guard var pending = await outbox.capture(id) else { return }
+        let isCloud = track.storage == .andAgainCloud
         do {
             let jpeg = try await outbox.jpeg(for: id)
-            let isCloud = track.storage == .andAgainCloud
             if !isCloud && pending.deviceRef == nil {
                 pending.deviceRef = try await track.storage.store
                     .save(jpeg, photo: id, track: track, day: pending.day, capturedAt: pending.capturedAt)
@@ -811,14 +851,16 @@ final class AppModel {
                 source: pending.source, jpeg: isCloud ? jpeg : nil, deviceRef: isCloud ? nil : pending.deviceRef
             )
             await outbox.remove(id)
-            waiting.remove(id)
+            settle(id)
             replace(saved)
             await align(saved, in: track)
         } catch let error as APIError where error.isUnauthorized {
             forgetSession()
+        } catch let error as APIError where error.status == 422 && !isCloud {
+            // The track moved to & again Cloud meanwhile, which wants the picture too. The next try sends it...
         } catch let error as APIError where PendingCapture.refusedForGood(error.status) {
             await outbox.remove(id)
-            waiting.remove(id)
+            settle(id)
             photos[track.id]?.removeAll { $0.id == id }
             lastError = error.localizedDescription
         } catch {

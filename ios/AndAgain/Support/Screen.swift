@@ -29,6 +29,24 @@ enum ScreenAwake {
     }
 }
 
+/// Asks iOS for the extra half minute or so it gives an app that someone leaves in the middle of something.
+/// Without it, a photo stops going up within seconds of that.
+@MainActor
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        // iOS closes an app that doesn't give the time back...
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 @MainActor
 enum ErrorAlert {
     /// Shown above whatever is open: a SwiftUI alert on the root view stays hidden behind a sheet.

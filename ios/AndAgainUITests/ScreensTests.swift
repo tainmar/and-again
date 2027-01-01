@@ -157,6 +157,25 @@ final class ScreensTests: XCTestCase {
         XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 5))
     }
 
+    /// A photo that takes long to go up must not keep the camera open.
+    func testSlowUpload() {
+        signIn(as: "slow-\(UUID())")
+        XCTAssert(app.buttons["Take today’s photo"].waitForExistence(timeout: 20))
+        app.buttons["Take today’s photo"].tap()
+        waitForCamera()
+        app.buttons["Take photo"].tap()
+        XCTAssert(app.buttons["Use photo"].waitForExistence(timeout: 10))
+        app.buttons["Use photo"].tap()
+        XCTAssert(app.buttons["Retake"].waitForNonExistence(timeout: 15), "the camera waits for the upload")
+        XCTAssert(app.buttons["Take another"].waitForExistence(timeout: 5))
+        let uploading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Uploading'")).firstMatch
+        XCTAssert(uploading.waitForExistence(timeout: 5), "nothing says that the photo is still going up")
+        keep("19 home, photo going up")
+        XCTAssert(uploading.waitForNonExistence(timeout: 60), "the upload never ended")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'waiting to upload'")).firstMatch.exists)
+        XCTAssert(app.buttons["Take another"].exists)
+    }
+
     /// The copies are off until someone asks for them. The app says so when one fails.
     func testCopiesInApplePhotos() {
         app.resetAuthorizationStatus(for: .photos)
