@@ -12,6 +12,7 @@ struct TrackEditorView: View {
     @State private var copiesToAlbum = false
     @State private var copyPlace = PhotosLibraryStore.copyPlace
     @State private var isPhotosAccessOff = false
+    @State private var canAskToAdd = false
 
     private var saved: Track? { model.tracks.first { $0.id == track.id } }
     private var isNew: Bool { saved == nil }
@@ -93,10 +94,15 @@ struct TrackEditorView: View {
             }
             .onAppear { copiesToAlbum = model.copiesToAlbum(track) && copyPlace != nil }
             .alert("Photos access is off", isPresented: $isPhotosAccessOff) {
+                if canAskToAdd {
+                    Button("Save without an album") { setCopiesToAlbum(true) }
+                }
                 Button("Open Settings", action: openSettings)
                 Button("Not now", role: .cancel) {}
             } message: {
-                Text("In Settings, tap Photos. Full Access lets & again make an album. Add Photos Only saves your photos without one.")
+                Text(canAskToAdd
+                     ? "An album needs Full Access: in Settings, tap Photos. Without it, & again can still add your photos to your library."
+                     : "In Settings, tap Photos. Full Access lets & again make an album. Add Photos Only saves your photos without one.")
             }
             .task {
                 if let last = model.photos[track.id]?.last { latest = await model.frame(for: last, in: track) }
@@ -187,6 +193,7 @@ struct TrackEditorView: View {
             copyPlace = await PhotosLibraryStore.askForCopies()
             if copyPlace == nil {
                 copiesToAlbum = false
+                canAskToAdd = PhotosLibraryStore.canAskToAdd
                 isPhotosAccessOff = true
             }
         }

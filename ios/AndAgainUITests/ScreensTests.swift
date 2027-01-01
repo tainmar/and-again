@@ -191,6 +191,7 @@ final class ScreensTests: XCTestCase {
         let access = springboard.buttons["Allow Full Access"].firstMatch
         XCTAssert(access.waitForExistence(timeout: 30), "iOS didn't ask for the photos")
         access.tap()
+        XCTAssertFalse(app.alerts["Photos access is off"].waitForExistence(timeout: 5), "the app missed the answer")
         XCTAssert(copies.waitForExistence(timeout: 10))
         XCTAssertEqual(copies.value as? String, "1")
         saveAndTakePhoto()
@@ -218,11 +219,10 @@ final class ScreensTests: XCTestCase {
         XCTAssert(off.waitForExistence(timeout: 10))
         XCTAssert(off.buttons["Open Settings"].exists)
         keep("44 photos access is off")
-        off.buttons["Not now"].tap()
         XCTAssertEqual(copies.value as? String, "0")
 
-        // The second time, the app asks only to add photos, which iOS still puts to the person...
-        copies.switches.firstMatch.tap()
+        // iOS still puts the smaller question to the person. Settings has no "Add Photos Only" before that...
+        off.buttons["Save without an album"].tap()
         let add = springboard.buttons["Allow"].firstMatch
         XCTAssert(add.waitForExistence(timeout: 10), "iOS didn't ask to only add photos")
         add.tap()

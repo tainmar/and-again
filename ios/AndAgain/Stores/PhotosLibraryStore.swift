@@ -19,22 +19,33 @@ struct PhotosLibraryStore: PhotoStore {
     enum CopyPlace { case album, library }
 
     static var copyPlace: CopyPlace? {
-        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+        copyPlace(whole: PHPhotoLibrary.authorizationStatus(for: .readWrite),
+                  adding: PHPhotoLibrary.authorizationStatus(for: .addOnly))
+    }
+
+    private static func copyPlace(whole: PHAuthorizationStatus, adding: PHAuthorizationStatus) -> CopyPlace? {
+        switch whole {
         case .authorized: .album
         case .limited: .library
-        default: PHPhotoLibrary.authorizationStatus(for: .addOnly) == .authorized ? .library : nil
+        default: adding == .authorized ? .library : nil
         }
     }
+
+    /// Until iOS has asked this, Settings doesn't offer "Add Photos Only" either.
+    static var canAskToAdd: Bool { PHPhotoLibrary.authorizationStatus(for: .addOnly) == .notDetermined }
 
     /// iOS asks each question once, and answers for the person after that. Importing photos asks the first one
     /// too, so it may have been refused long before anyone wanted an album. Then the smaller one is left.
     static func askForCopies() async -> CopyPlace? {
-        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
-            _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        } else if copyPlace == nil {
-            _ = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        var whole = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        var adding = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        // The answers count, and not the status read again: that one may still be the old one right after...
+        if whole == .notDetermined {
+            whole = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        } else if copyPlace(whole: whole, adding: adding) == nil {
+            adding = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         }
-        return copyPlace
+        return copyPlace(whole: whole, adding: adding)
     }
 
     func copy(_ jpeg: Data, of track: Track, capturedAt: Date) async throws {
