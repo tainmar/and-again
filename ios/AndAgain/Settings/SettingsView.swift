@@ -68,18 +68,27 @@ struct ConnectionsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var connections: [Connection] = []
+    @State private var copied: String?
 
     private let prompt = AgentPrompt.text(server: Config.apiURL)
+    private let mcpURL = AgentPrompt.mcpURL(server: Config.apiURL)
 
     var body: some View {
         List {
             Section {
-                CopyButton("Copy the prompt", text: prompt)
+                CopyButton("Copy the prompt", text: prompt, copied: $copied)
                 Text(verbatim: prompt).font(.callout).textSelection(.enabled)
             } header: {
                 Text("Paste this into your AI assistant")
+            }
+
+            Section {
+                CopyButton("Copy the MCP URL", text: mcpURL, copied: $copied)
+                Text(verbatim: mcpURL).font(.callout).textSelection(.enabled)
+            } header: {
+                Text("Or add the MCP server yourself")
             } footer: {
-                Text("Works with any assistant that can connect to a remote MCP server. Many only let you add one on their website, on a computer.\n\nIt can look at your photos and add new ones, never delete. Photos that aren't on & again's servers are sent only after you say yes on this phone.")
+                Text("If it asks how to sign in, choose OAuth. There is no key.\n\nWorks with any assistant that can connect to a remote MCP server. Many only let you add one on their website, on a computer.\n\nIt can look at your photos and add new ones, never delete. Photos that aren't on & again's servers are sent only after you say yes on this phone.")
             }
 
             if !connections.isEmpty {
@@ -123,17 +132,19 @@ struct ConnectionsView: View {
 private struct CopyButton: View {
     let title: LocalizedStringKey
     let text: String
-    @State private var isCopied = false
+    /// Shared by the buttons of a screen: copying one thing replaces the other.
+    @Binding var copied: String?
 
-    init(_ title: LocalizedStringKey, text: String) {
+    init(_ title: LocalizedStringKey, text: String, copied: Binding<String?>) {
         self.title = title
         self.text = text
+        _copied = copied
     }
 
     var body: some View {
-        Button(isCopied ? "Copied" : title) {
+        Button(copied == text ? "Copied" : title) {
             UIPasteboard.general.string = text
-            isCopied = true
+            copied = text
         }
         .buttonStyle(.bordered)
     }

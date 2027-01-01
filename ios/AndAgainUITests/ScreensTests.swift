@@ -109,6 +109,11 @@ final class ScreensTests: XCTestCase {
         app.buttons["Connect an AI agent"].tap()
         XCTAssert(app.buttons["Copy the prompt"].waitForExistence(timeout: 10))
         keep("17 connect an agent")
+        let copyURL = app.buttons["Copy the MCP URL"]
+        scroll(to: copyURL)
+        copyURL.tap()
+        XCTAssert(app.buttons["Copied"].waitForExistence(timeout: 5))
+        keep("17b connect with the MCP URL")
     }
 
     /// A tap opens a photo, and a long press still offers to delete it.

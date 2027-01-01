@@ -13,4 +13,13 @@ struct AgentPromptTests {
         #expect(AgentPrompt.text(server: URL(string: "https://example.com")!) == shown)
         #expect(AgentPrompt.text(server: URL(string: "https://example.com/")!) == shown)
     }
+
+    @Test(arguments: ["https://example.com", "https://example.com/"])
+    func theAddressAloneIsTheOneInThePrompt(host: String) throws {
+        let server = try #require(URL(string: host))
+        let address = AgentPrompt.mcpURL(server: server)
+
+        #expect(address == "https://example.com/api/mcp")
+        #expect(AgentPrompt.text(server: server).contains("MCP server: \(address)\n"))
+    }
 }
