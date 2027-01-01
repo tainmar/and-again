@@ -27,7 +27,19 @@ concurrency:
     group: testflight-${{ github.ref }}
 
 jobs:
+    # Apple refuses some mistakes only after the upload, by email. The tests that know them need no Mac.
+    kit:
+        runs-on: ubuntu-latest
+        container: swift:6.4
+        defaults:
+            run:
+                working-directory: ios/AndAgainKit
+        steps:
+            - uses: actions/checkout@v7
+            - run: swift test
+
     testflight:
+        needs: kit
         runs-on: xcode-27
         timeout-minutes: 60
         defaults:

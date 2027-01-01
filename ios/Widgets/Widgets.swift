@@ -24,7 +24,7 @@ struct TakePhotoControl: ControlWidget {
             }
         }
         .displayName("Take a photo")
-        .description("Opens the & again camera, also while the iPhone is locked.")
+        .description("Opens the & again camera, even on a locked phone.")
     }
 }
 
